@@ -32,7 +32,7 @@
   class City3DRenderer {
     constructor(canvas3d, canvasOverlay) {
       this.canvas = canvas3d; this.overlay = canvasOverlay; this.octx = canvasOverlay.getContext('2d');
-      this.viewMode = '3d'; this.autoCam = true; this.dayNightEnabled = true; this.followCitizenId = null;
+      this.viewMode = '3d'; this.autoCam = true; this.dayNightEnabled = true; this.followCitizenId = null; this.lockFollow = false;
       this.heatmapMode = 'normal'; // 'normal' | 'wealth' | 'happiness' | 'debt' | 'health'
       this.target = new THREE.Vector3(0, 0, 0); this.desiredTarget = new THREE.Vector3(0, 0, 0);
       this.yaw = 0.72; this.desiredYaw = 0.72; this.pitch = 0.62; this.desiredPitch = 0.62;
@@ -362,7 +362,16 @@
     }
 
     focusOn(x, z, dist = 42) { this.desiredTarget.set(x, 0, z); this.desiredDistance = dist; }
-    resetOverview() { this.followCitizenId = null; this.desiredTarget.set(0, 0, 0); this.desiredDistance = 96; this.desiredPitch = 0.62; }
+    resetOverview() { this.followCitizenId = null; this.lockFollow = false; this.desiredTarget.set(0, 0, 0); this.desiredDistance = 96; this.desiredPitch = 0.62; }
+    lockOnCitizen(c, dist = 26) {
+      if (!c) return;
+      this.followCitizenId = c.id;
+      this.lockFollow = true;
+      this.target.set(c.x, 0, c.z);
+      this.desiredTarget.set(c.x, 0, c.z);
+      this.distance = dist;
+      this.desiredDistance = dist;
+    }
 
     resize() {
       const w = window.innerWidth, h = Math.max(1, window.innerHeight);
@@ -383,13 +392,16 @@
         if (!this.isDragging) return;
         const dx = e.clientX - this.lastMouse.x, dy = e.clientY - this.lastMouse.y;
         this.dragMoved += Math.abs(dx) + Math.abs(dy); this.lastMouse = { x: e.clientX, y: e.clientY };
-        if (this.dragMoved > 4) this.followCitizenId = null;
         if (this.dragButton === 2 || e.shiftKey) {
-          const pan = this.distance * 0.0016;
-          const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-          const rgt = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-          this.desiredTarget.addScaledVector(rgt, -dx * pan); this.desiredTarget.addScaledVector(fwd, dy * pan);
+          if (this.dragMoved > 4 && !this.lockFollow) this.followCitizenId = null;
+          if (!this.lockFollow) {
+            const pan = this.distance * 0.0016;
+            const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+            const rgt = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+            this.desiredTarget.addScaledVector(rgt, -dx * pan); this.desiredTarget.addScaledVector(fwd, dy * pan);
+          }
         } else {
+          // Girar a camera (orbita) nao solta o personagem fixado
           this.desiredYaw -= dx * 0.0065;
           this.desiredPitch = Math.max(0.22, Math.min(1.38, this.desiredPitch + dy * 0.0055));
         }
@@ -399,7 +411,11 @@
         this.isDragging = false;
       });
       this.canvas.addEventListener('wheel', e => { e.preventDefault(); this.desiredDistance = Math.max(14, Math.min(175, this.desiredDistance * (e.deltaY > 0 ? 1.12 : 0.89))); }, { passive: false });
-      window.addEventListener('keydown', e => { if (document.activeElement && document.activeElement.tagName === 'INPUT') return; this.keys[e.code] = true; });
+      window.addEventListener('keydown', e => {
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        this.keys[e.code] = true;
+      });
       window.addEventListener('keyup', e => { this.keys[e.code] = false; });
     }
 
@@ -449,10 +465,12 @@
       const flySpd = this.distance * 0.7 * dt;
       const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       const rgt = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      if (this.keys['KeyW'] || this.keys['ArrowUp']) { this.desiredTarget.addScaledVector(fwd, flySpd); this.followCitizenId = null; }
-      if (this.keys['KeyS'] || this.keys['ArrowDown']) { this.desiredTarget.addScaledVector(fwd, -flySpd); this.followCitizenId = null; }
-      if (this.keys['KeyA'] || this.keys['ArrowLeft']) { this.desiredTarget.addScaledVector(rgt, -flySpd); this.followCitizenId = null; }
-      if (this.keys['KeyD'] || this.keys['ArrowRight']) { this.desiredTarget.addScaledVector(rgt, flySpd); this.followCitizenId = null; }
+      if (!this.lockFollow) {
+        if (this.keys['KeyW'] || this.keys['ArrowUp']) { this.desiredTarget.addScaledVector(fwd, flySpd); this.followCitizenId = null; }
+        if (this.keys['KeyS'] || this.keys['ArrowDown']) { this.desiredTarget.addScaledVector(fwd, -flySpd); this.followCitizenId = null; }
+        if (this.keys['KeyA'] || this.keys['ArrowLeft']) { this.desiredTarget.addScaledVector(rgt, -flySpd); this.followCitizenId = null; }
+        if (this.keys['KeyD'] || this.keys['ArrowRight']) { this.desiredTarget.addScaledVector(rgt, flySpd); this.followCitizenId = null; }
+      }
 
       if (sim && this.followCitizenId !== null) {
         const fc = sim.citizens[this.followCitizenId];
@@ -618,12 +636,13 @@
           ctx.fillText(ICON_MAP[c.bubbleIcon], s.x, s.y - (c.isVip ? 26 : 10));
         }
         if (c.isVip || isSelected) {
-          const tag = c.vipTag || c.name.toUpperCase();
+          const baseTag = c.vipTag || c.name.toUpperCase();
+          const tag = (isSelected && this.lockFollow) ? `📌 ${baseTag}` : baseTag;
           ctx.font = '800 10.5px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
           const tw = ctx.measureText(tag).width + 12;
           ctx.fillStyle = isSelected ? 'rgba(37, 99, 235, 0.92)' : 'rgba(15, 23, 42, 0.88)';
           ctx.beginPath(); ctx.roundRect(s.x - tw / 2, s.y - 22, tw, 17, 5); ctx.fill();
-          ctx.strokeStyle = isSelected ? '#93c5fd' : (c.vipColor || '#f6c453'); ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.strokeStyle = isSelected ? '#fde047' : (c.vipColor || '#f6c453'); ctx.lineWidth = isSelected ? 2 : 1.5; ctx.stroke();
           ctx.fillStyle = '#ffffff'; ctx.fillText(tag, s.x, s.y - 10);
         }
       }

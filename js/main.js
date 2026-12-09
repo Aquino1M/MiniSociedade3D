@@ -126,11 +126,27 @@
       $('btn-view-mode').textContent = defView === 'iso' ? '📐 Iso' : '🧊 3D';
       setSpeed(scenarioId === 'time_bank' ? 20 : 5);
 
+      const lockBtn = $('btn-lock-hero');
+      const hero = (scenarioId === 'custom' && sim.vips && sim.vips.hero) ? sim.vips.hero : null;
+      if (hero) {
+        lockBtn.classList.remove('hidden');
+        lockBtn.classList.add('active');
+        lockBtn.textContent = `📌 ${hero.name.slice(0, 10)}`;
+      } else {
+        lockBtn.classList.add('hidden');
+        lockBtn.classList.remove('active');
+      }
+
       if (hideModal) {
         $('scenario-modal').classList.add('hidden');
         $('custom-creator-modal').classList.add('hidden');
         paused = false;
         updatePlayBtn();
+        // Ao criar personagem personalizado, trava camera e abre inspetor fixo nele!
+        if (hero && renderer3d) {
+          renderer3d.lockOnCitizen(hero, 26);
+          openInspector(hero.id);
+        }
       }
       refreshHUD(); refreshChronicle();
       logEvent('INFO', `Cenario ${scenarioId} pronto`, { citizens: sim.citizens.length });
@@ -168,7 +184,7 @@
     if (cut.sfx === 'coin') audio.playCoin(); else if (cut.sfx === 'alert') audio.playAlert(); else if (cut.sfx === 'fanfare') audio.playFanfare(); else if (cut.sfx === 'pop') audio.playPop(); else if (cut.sfx === 'phone') audio.playPhone();
     if (cut.caption) showImpactCaption(cut.caption, cut.captionSub, cut.captionColor);
     if (cut.phone) showPhonePopup(cut.phone);
-    if (renderer3d && renderer3d.autoCam && !renderer3d.isDragging) {
+    if (renderer3d && renderer3d.autoCam && !renderer3d.isDragging && !renderer3d.lockFollow) {
       if (cut.focusCitizenId !== null && cut.focusCitizenId !== undefined) { const c = activeSim.citizens[cut.focusCitizenId]; if (c && c.alive) renderer3d.focusOn(c.x, c.z, 36); }
       else if (cut.focusPos) renderer3d.focusOn(cut.focusPos.x, cut.focusPos.z, 46);
     }
@@ -304,7 +320,11 @@
     $('citizen-inspector').classList.remove('hidden');
     renderInspectorData(s, id);
   }
-  function closeInspector() { selectedCitizenId = null; if (renderer3d) renderer3d.followCitizenId = null; $('citizen-inspector').classList.add('hidden'); }
+  function closeInspector() {
+    selectedCitizenId = null;
+    if (renderer3d && !renderer3d.lockFollow) renderer3d.followCitizenId = null;
+    $('citizen-inspector').classList.add('hidden');
+  }
 
   function renderInspectorData(activeSim, id) {
     const c = activeSim.citizens[id]; if (!c) return;
@@ -701,8 +721,30 @@
     document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { setSpeed(Number(btn.dataset.speed)); audio.playClick(); }));
     $('btn-view-mode').addEventListener('click', () => { const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; audio.playClick(); });
     $('btn-daynight').addEventListener('click', () => { renderer3d.dayNightEnabled = !renderer3d.dayNightEnabled; $('btn-daynight').classList.toggle('active', renderer3d.dayNightEnabled); audio.playClick(); });
-    $('btn-auto-cam').addEventListener('click', () => { renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); audio.playClick(); });
-    $('btn-cam-overview').addEventListener('click', () => { renderer3d.resetOverview(); audio.playClick(); });
+    $('btn-auto-cam').addEventListener('click', () => { if (!renderer3d) return; renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); audio.playClick(); });
+    $('btn-lock-hero').addEventListener('click', () => {
+      const s = getActiveSim();
+      const hero = s && s.vips && s.vips.hero;
+      if (!hero || !renderer3d) return;
+      if (renderer3d.lockFollow && renderer3d.followCitizenId === hero.id) {
+        renderer3d.lockFollow = false;
+        renderer3d.followCitizenId = null;
+        $('btn-lock-hero').classList.remove('active');
+        $('btn-lock-hero').textContent = `🔓 ${hero.name.slice(0, 10)}`;
+      } else {
+        renderer3d.lockOnCitizen(hero, 26);
+        openInspector(hero.id);
+        $('btn-lock-hero').classList.add('active');
+        $('btn-lock-hero').textContent = `📌 ${hero.name.slice(0, 10)}`;
+      }
+      audio.playClick();
+    });
+    $('btn-cam-overview').addEventListener('click', () => {
+      if (!renderer3d) return;
+      renderer3d.resetOverview();
+      $('btn-lock-hero').classList.remove('active');
+      audio.playClick();
+    });
     $('btn-twin-toggle').addEventListener('click', () => { if (!sim || !sim.twin) return; viewingTwin = !viewingTwin; $('btn-twin-toggle').classList.toggle('active', viewingTwin); $('hud-twin-indicator').classList.toggle('hidden', !viewingTwin); refreshHUD(); refreshChronicle(); audio.playPop(); });
     $('btn-events-drawer').addEventListener('click', () => { $('events-drawer').classList.toggle('hidden'); audio.playClick(); });
     $('btn-close-events').addEventListener('click', () => $('events-drawer').classList.add('hidden'));
@@ -729,10 +771,13 @@
 
     // Minimapa clique & Heatmap
     $('minimap-canvas').addEventListener('click', e => {
+      if (!renderer3d) return;
       const rect = e.target.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / rect.width;
       const ny = (e.clientY - rect.top) / rect.height;
+      renderer3d.lockFollow = false;
       renderer3d.followCitizenId = null;
+      $('btn-lock-hero').classList.remove('active');
       renderer3d.focusOn(nx * 190 - 95, ny * 190 - 95, Math.min(60, renderer3d.distance));
       audio.playClick();
     });
@@ -795,7 +840,13 @@
         refreshHUD(); refreshChronicle(); audio.playCoin();
       });
     });
-    $('btn-follow-citizen').addEventListener('click', () => { if (selectedCitizenId !== null && renderer3d) { renderer3d.followCitizenId = selectedCitizenId; renderer3d.desiredDistance = 24; audio.playClick(); } });
+    $('btn-follow-citizen').addEventListener('click', () => {
+      const s = getActiveSim();
+      if (selectedCitizenId !== null && s && s.citizens[selectedCitizenId] && renderer3d) {
+        renderer3d.lockOnCitizen(s.citizens[selectedCitizenId], 24);
+        audio.playClick();
+      }
+    });
     $('btn-random-citizen').addEventListener('click', () => {
       const s = getActiveSim(); if (!s) return;
       const alive = s.citizens.filter(c => c.alive);
