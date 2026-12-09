@@ -964,6 +964,7 @@
       }
 
       sim.vips = { hero };
+      sim.setCitizenGoal(hero.id, ch.goalText || '', ch.goal || 'rich', ch.focusMode || 'strict');
       const sortedChapters = [...(cfg.chapters || [])].sort((a, b) => (a.year * 12 + a.month) - (b.year * 12 + b.month));
 
       sim.state = {
@@ -1013,47 +1014,14 @@
         }
       }
 
-      // 2. Economia mensal e decisoes autonomas do protagonista conforme seu Objetivo de Vida!
+      // 2. Economia mensal do protagonista (decisoes autonomas de objetivo + foco rodam no motor central _applyGoalMonthlyAI)
       const factor = sim.economyIndex / 100;
       if (hero.employed) {
         hero.money += hero.salary * factor;
       }
-      // Custo de vida basico
-      hero.money = Math.max(0, hero.money - Math.min(hero.salary * 0.45, 2200));
-
-      // Decisao autonoma mensal baseada no objetivo escolhido pelo usuario:
-      if (hero.lifeGoal === 'rich' && hero.money > 4000 && sim.rng() < 0.35) {
-        const inv = Math.round(hero.money * 0.4);
-        hero.money -= inv;
-        hero.investments += inv;
-        if (hero.investments > 100000 && hero.propertiesOwned < 4 && sim.rng() < 0.08) {
-          hero.investments -= 80000;
-          hero.propertiesOwned++;
-          sim.addCitizenHistory(hero, `Adquiriu imóvel/negócio #${hero.propertiesOwned}`);
-        }
-      } else if (hero.lifeGoal === 'mayor' && isNewYear && (sim.year - sim.startYear) % 4 === 0 && sim.year > sim.startYear) {
-        if (sim.mayorId !== hero.id && sim.rng() < (0.35 + hero.traits.charisma / 160)) {
-          sim.mayorId = hero.id;
-          hero.job = 'Prefeito';
-          hero.vipTag = `PREFEITO ${hero.name.toUpperCase()}`;
-          hero.celebrateTimer = 4;
-          sim.setBubble(hero, 'trophy', 6);
-          sim.addCitizenHistory(hero, `Realizou o sonho e foi eleito Prefeito em ${sim.year}!`);
-          sim.logEvent(`🗳️ ${hero.fullName} venceu as eleições de ${sim.year} e tornou-se Prefeito!`, 'gold', hero.id, {
-            caption: `🗳️ PREFEITO ${hero.name.toUpperCase()}!`,
-            captionSub: `Venceu as eleições de ${sim.year} na cidade`,
-            captionColor: 'gold',
-            sfx: 'fanfare'
-          });
-        }
-      } else if (hero.lifeGoal === 'family' && hero.money > 3000 && hero.traits.empathy > 50 && sim.rng() < 0.12) {
-        hero.money -= 500;
-        hero.happiness = Math.min(100, hero.happiness + 4);
-      } else if (hero.lifeGoal === 'survive' && hero.debt > 0 && hero.money > 1000) {
-        const pay = Math.min(hero.debt, hero.money * 0.5);
-        hero.debt -= pay;
-        hero.money -= pay;
-      }
+      // Custo de vida basico (reduzido levemente quando em Foco Forte para poupar)
+      const costFactor = hero.goalFocusMode === 'strict' ? 0.36 : 0.45;
+      hero.money = Math.max(0, hero.money - Math.min(hero.salary * costFactor, 2200));
 
       // Economia da cidade
       let totalMoney = 0, totalDebt = 0;
@@ -1120,7 +1088,9 @@
       const st = sim.state;
       const { hero } = sim.vips;
       const net = Math.round(hero.money + hero.investments + hero.propertiesOwned * 90000 - hero.debt);
-      const goalLabels = { rich: 'Ficar Milionário', mayor: 'Virar Prefeito', family: 'Família & Ajuda', survive: 'Quitar Dívidas' };
+      const goalText = (hero.lifeGoalText || 'Livre').slice(0, 26) + ((hero.lifeGoalText || '').length > 26 ? '…' : '');
+      const focusPct = Math.round(hero.goalFocus ?? 85);
+      const progPct = Math.round(hero.goalProgress ?? 0);
 
       return {
         dateMain: sim.getDateLabel(),
@@ -1129,10 +1099,13 @@
         rightRows: [
           { label: 'agora', val: hero.activity.replace(/^[^\wÀ-ú]+/, '').slice(0, 22), color: '#38bdf8' },
           { label: 'profissão', val: hero.job, color: '#4da3ff' },
-          { label: 'objetivo', val: goalLabels[hero.lifeGoal] || 'Livre', color: '#f6c453' },
+          { label: 'objetivo', val: goalText, color: '#f6c453' },
+          { label: 'progresso / foco', val: `${progPct}% · 🎯 ${focusPct}%`, color: progPct >= 100 ? '#3ddc84' : '#f6c453' },
+          hero.goalCurrentStep ? { label: 'próximo passo', val: hero.goalCurrentStep.slice(0, 24) + (hero.goalCurrentStep.length > 24 ? '…' : ''), color: '#38bdf8' } : null,
           { label: 'saldo + invest.', val: fmt(hero.money + hero.investments), color: '#3ddc84' },
           hero.propertiesOwned > 0 ? { label: 'imóveis/negócios', val: `${hero.propertiesOwned}`, color: '#eab308' } : null,
           { label: 'família', val: hero.married ? `Casado(a) · ${hero.children} filho(s)` : `Solteiro(a) · ${hero.friends.length} amigos`, color: '#f45ca8' },
+          hero.goalCompleted ? { badge: '🏆 OBJETIVO CONCLUÍDO!', cls: 'gold' } : null,
           st.famous ? { badge: '🔥 CELEBRIDADE NA CIDADE', cls: 'gold' } : null,
           sim.activeEvents.pandemia > 0 ? { badge: '🦠 PANDEMIA ATIVA', cls: 'alert' } : null
         ].filter(Boolean),
@@ -1140,7 +1113,7 @@
           { title: 'PATRIMÔNIO', val: fmt(net), sub: `inicial: ${fmt(st.startMoney)}`, cls: 'gold' },
           { title: 'SALÁRIO/MÊS', val: fmt(hero.salary), sub: hero.workPlaceName, cls: 'blue' },
           { title: 'FELICIDADE', val: `${hero.happiness}/100`, sub: `pico: ${fmt(st.peakNetWorth)}`, cls: hero.happiness >= 60 ? 'green' : '' },
-          { title: 'ECONOMIA CIDADE', val: `${Math.round(sim.economyIndex)}%`, sub: `desemprego: ${sim.unemploymentPct}%`, cls: sim.economyIndex >= 95 ? 'green' : 'red' }
+          { title: 'META & FOCO', val: `${progPct}%`, sub: `foco ${focusPct}% · ${hero.goalRedirects || 0} ajustes`, cls: progPct >= 100 ? 'green' : 'gold' }
         ]
       };
     },
@@ -1149,6 +1122,7 @@
       const st = sim.state;
       const { hero } = sim.vips;
       const net = Math.round(hero.money + hero.investments + hero.propertiesOwned * 90000 - hero.debt);
+      const goalStatus = hero.goalCompleted ? 'CONCLUÍDO (100%)' : `${hero.goalProgress || 0}% alcançado`;
       return {
         headline: `${hero.fullName}: de ${fmt(st.startMoney)} para ${fmt(net)}`,
         subtitle: `${(sim.customConfig && sim.customConfig.title) || 'NARRATIVA PERSONALIZADA'} (${sim.startYear}–${sim.year})`,
@@ -1156,11 +1130,11 @@
         happiness: hero.happiness,
         kpis: [
           { lbl: 'PATRIMÔNIO FINAL', val: fmt(net), sub: `começou com ${fmt(st.startMoney)}`, color: '#f6c453' },
-          { lbl: 'IDADE & CARREIRA', val: `${hero.age} anos`, sub: `${hero.job} (era ${st.startAge})`, color: '#4da3ff' },
-          { lbl: 'FELICIDADE', val: `${hero.happiness}/100`, sub: hero.married ? `Casado · ${hero.children} filho(s)` : `${hero.friends.length} amigos`, color: '#3ddc84' },
-          { lbl: 'CIDADE EM ' + sim.year, val: `${Math.round(sim.economyIndex)}%`, sub: `${sim.marriagesCount} casamentos · ${sim.birthsCount} nascimentos`, color: '#f45ca8' }
+          { lbl: 'OBJETIVO DE VIDA', val: `${hero.goalProgress || 0}%`, sub: (hero.lifeGoalText || 'Livre').slice(0, 34), color: hero.goalCompleted ? '#3ddc84' : '#f6c453' },
+          { lbl: 'IDADE & CARREIRA', val: `${hero.age} anos`, sub: `${hero.job} (${fmt(hero.salary)}/mês)`, color: '#4da3ff' },
+          { lbl: 'FELICIDADE & FOCO', val: `${hero.happiness}/100`, sub: `Foco ${Math.round(hero.goalFocus || 80)}% · ${hero.goalRedirects || 0} ajustes`, color: '#3ddc84' }
         ],
-        notes: `Trajetória de ${hero.fullName}: iniciou em ${sim.startYear} aos ${st.startAge} anos com ${fmt(st.startMoney)}, atingiu o pico patrimonial de ${fmt(st.peakNetWorth)} e encerrou em ${sim.year} com ${fmt(net)}.`,
+        notes: `Trajetória de ${hero.fullName}: objetivo "${hero.lifeGoalText || 'Livre'}" (${goalStatus}). Iniciou em ${sim.startYear} aos ${st.startAge} anos com ${fmt(st.startMoney)}, atingiu pico patrimonial de ${fmt(st.peakNetWorth)} e encerrou em ${sim.year} com ${fmt(net)}.`,
         chartLabel: `Evolução do Patrimônio de ${hero.name} (${sim.startYear}–${sim.year})`,
         chartColor: '#f6c453',
         series: sim.historySeries

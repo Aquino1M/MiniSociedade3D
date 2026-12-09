@@ -1,5 +1,5 @@
 (function () {
-  const { CitySimulation, formatBRL } = window.MiniSoc.sim;
+  const { CitySimulation, formatBRL, PRESET_GOAL_TEXTS, parseLifeGoal, evaluateCitizenGoal } = window.MiniSoc.sim;
   const { City3DRenderer } = window.MiniSoc;
   const audio = window.MiniSoc.audio;
 
@@ -318,6 +318,22 @@
       : `<div class="insp-stat-pill"><span>Dívida</span><b style="color:${c.debt > 0 ? '#ff5c6c' : '#3ddc84'}">${formatBRL(c.debt + c.loanSharkDebt)}</b></div><div class="insp-stat-pill"><span>Felicidade</span><b>${c.happiness}/100</b></div>`;
     $('insp-stats').innerHTML = `<div class="insp-stat-pill"><span>Dinheiro</span><b style="color:#4ade80">${formatBRL(c.money + c.investments)}</b></div><div class="insp-stat-pill"><span>Salário/mês</span><b>${formatBRL(c.salary)}</b></div>${extra}`;
 
+    const gp = c.goalProfile || parseLifeGoal(c.lifeGoalText || '', c.lifeGoal || 'survive');
+    const ev = evaluateCitizenGoal(activeSim, c);
+    const focusVal = Math.round(c.goalFocus ?? 82);
+    $('insp-goal-pct').textContent = `${ev.progress}% · 🎯 Foco ${focusVal}%`;
+    $('insp-goal-fill').style.width = `${ev.progress}%`;
+    $('insp-goal-step').textContent = `Passo: ${ev.nextStep}`;
+    $('insp-goal-tags').textContent = gp.tags.slice(0, 3).join(' · ');
+    const goalInput = $('insp-goal-input');
+    if (document.activeElement !== goalInput) {
+      goalInput.value = c.lifeGoalText || gp.rawText;
+    }
+    const focusSel = $('insp-focus-select');
+    if (document.activeElement !== focusSel) {
+      focusSel.value = c.goalFocusMode || 'balanced';
+    }
+
     const needsList = [
       ['Fome', Math.round(c.needs.hunger), c.needs.hunger > 70 ? '#ff5c6c' : '#f6c453'],
       ['Energia', Math.round(c.needs.energy), c.needs.energy < 25 ? '#ff5c6c' : '#3ddc84'],
@@ -403,6 +419,42 @@
 
     $('btn-clear-chapters').addEventListener('click', () => { creatorChapters = []; renderChapters(); });
 
+    const updateGoalPreview = () => {
+      const txt = $('cc-char-goal-text').value;
+      const preset = $('cc-char-goal').value;
+      const parsed = parseLifeGoal(txt, preset);
+      const box = $('cc-goal-ai-preview');
+      box.innerHTML = `<span>🧠 IA entendeu:</span>` + parsed.tags.map(t => `<span class="goal-tag">${t}</span>`).join('');
+    };
+    $('cc-char-goal').addEventListener('change', e => {
+      const val = e.target.value;
+      if (val === 'custom') {
+        $('cc-char-goal-text').focus();
+        $('cc-char-goal-text').select();
+      } else if (PRESET_GOAL_TEXTS[val]) {
+        $('cc-char-goal-text').value = PRESET_GOAL_TEXTS[val];
+      }
+      updateGoalPreview();
+    });
+    $('cc-char-goal-text').addEventListener('input', () => {
+      const preset = $('cc-char-goal').value;
+      if (preset !== 'custom' && $('cc-char-goal-text').value.trim() !== (PRESET_GOAL_TEXTS[preset] || '')) {
+        $('cc-char-goal').value = 'custom';
+      }
+      updateGoalPreview();
+    });
+    updateGoalPreview();
+
+    ['greed', 'caution', 'empathy', 'charisma'].forEach(k => {
+      const slider = $(`cc-t-${k}`);
+      const lbl = $(`cc-v-${k}`);
+      if (slider && lbl) {
+        const sync = () => { lbl.textContent = slider.value; };
+        slider.addEventListener('input', sync);
+        sync();
+      }
+    });
+
     const collectCustomConfig = () => ({
       title: $('cc-title').value || 'Minha Narrativa',
       startYear: Number($('cc-start-year').value) || 2026,
@@ -423,6 +475,8 @@
         salary: Number($('cc-char-salary').value) || 0,
         socialClass: $('cc-char-class').value,
         goal: $('cc-char-goal').value,
+        goalText: $('cc-char-goal-text').value.trim(),
+        focusMode: $('cc-goal-focus-mode').value,
         traits: {
           greed: Number($('cc-t-greed').value),
           caution: Number($('cc-t-caution').value),
@@ -466,11 +520,24 @@
             $('cc-char-salary').value = cfg.char.salary ?? 2800;
             $('cc-char-class').value = cfg.char.socialClass || 'mid';
             $('cc-char-goal').value = cfg.char.goal || 'rich';
+            $('cc-char-goal-text').value = cfg.char.goalText || PRESET_GOAL_TEXTS[cfg.char.goal] || '';
+            $('cc-goal-focus-mode').value = cfg.char.focusMode || 'strict';
+            if (cfg.char.traits) {
+              ['greed', 'caution', 'empathy', 'charisma'].forEach(k => {
+                if (cfg.char.traits[k] !== undefined) {
+                  $(`cc-t-${k}`).value = cfg.char.traits[k];
+                  $(`cc-v-${k}`).textContent = cfg.char.traits[k];
+                }
+              });
+            }
+            updateGoalPreview();
           }
           creatorChapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
           renderChapters();
           audio.playFanfare();
-        } catch (err) {}
+        } catch (err) {
+          logEvent('ERROR', 'Falha ao importar roteiro JSON', { error: err.message });
+        }
       };
       reader.readAsText(file);
     });
@@ -618,10 +685,36 @@
       const found = s.citizens.find(c => c.alive && (c.fullName.toLowerCase().includes(q) || c.job.toLowerCase().includes(q)));
       if (found) {
         selectedCitizenId = found.id;
-        renderer3d.followCitizenId = found.id;
+        if (renderer3d) renderer3d.followCitizenId = found.id;
         renderInspectorData(s, found.id);
       }
     });
+    $('insp-search-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && selectedCitizenId !== null && renderer3d) {
+        const s = getActiveSim();
+        const c = s && s.citizens[selectedCitizenId];
+        if (c) renderer3d.focusOn(c.x, c.z, 26);
+      }
+    });
+
+    const saveCitizenGoal = () => {
+      const s = getActiveSim();
+      if (!s || selectedCitizenId === null) return;
+      const txt = $('insp-goal-input').value.trim();
+      const focusMode = $('insp-focus-select').value;
+      const profile = s.setCitizenGoal(selectedCitizenId, txt, 'custom', focusMode);
+      if (profile) {
+        logEvent('INFO', `Objetivo editado em jogo para cidadao #${selectedCitizenId}`, { goal: profile.rawText, intents: profile.intents, focusMode });
+        $('insp-goal-input').blur();
+        audio.playPop();
+        refreshHUD();
+        refreshChronicle();
+      }
+    };
+    $('btn-save-citizen-goal').addEventListener('click', saveCitizenGoal);
+    $('insp-goal-input').addEventListener('keydown', e => { if (e.key === 'Enter') saveCitizenGoal(); });
+    $('insp-focus-select').addEventListener('change', saveCitizenGoal);
+
     document.querySelectorAll('.act-chip').forEach(btn => {
       btn.addEventListener('click', () => {
         const s = getActiveSim();
@@ -630,25 +723,26 @@
         refreshHUD(); refreshChronicle(); audio.playCoin();
       });
     });
-    $('btn-follow-citizen').addEventListener('click', () => { if (selectedCitizenId !== null) { renderer3d.followCitizenId = selectedCitizenId; renderer3d.desiredDistance = 24; audio.playClick(); } });
+    $('btn-follow-citizen').addEventListener('click', () => { if (selectedCitizenId !== null && renderer3d) { renderer3d.followCitizenId = selectedCitizenId; renderer3d.desiredDistance = 24; audio.playClick(); } });
     $('btn-random-citizen').addEventListener('click', () => {
       const s = getActiveSim(); if (!s) return;
       const alive = s.citizens.filter(c => c.alive);
       if (!alive.length) return;
       openInspector(alive[Math.floor(Math.random() * alive.length)].id);
-      renderer3d.desiredDistance = 26; audio.playClick();
+      if (renderer3d) renderer3d.desiredDistance = 26; audio.playClick();
     });
-    $('btn-focus-next-vip').addEventListener('click', () => { const s = getActiveSim(); if (!s) return; const vips = s.citizens.filter(c => c.isVip && c.alive); if (!vips.length) return; vipCycleIdx = (vipCycleIdx + 1) % vips.length; openInspector(vips[vipCycleIdx].id); renderer3d.desiredDistance = 28; });
+    $('btn-focus-next-vip').addEventListener('click', () => { const s = getActiveSim(); if (!s) return; const vips = s.citizens.filter(c => c.isVip && c.alive); if (!vips.length) return; vipCycleIdx = (vipCycleIdx + 1) % vips.length; openInspector(vips[vipCycleIdx].id); if (renderer3d) renderer3d.desiredDistance = 28; });
     $('btn-toggle-chronicle').addEventListener('click', () => { const ch = $('hud-chronicle'); ch.classList.toggle('collapsed'); $('btn-toggle-chronicle').textContent = ch.classList.contains('collapsed') ? '+' : '–'; });
     $('phone-popup').addEventListener('click', () => $('phone-popup').classList.add('hidden'));
 
     window.addEventListener('keydown', e => {
-      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      const tag = document.activeElement ? document.activeElement.tagName : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'Space') { e.preventDefault(); paused = !paused; updatePlayBtn(); }
       else if (e.code === 'KeyH') toggleCinema();
-      else if (e.code === 'KeyC') { renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); }
-      else if (e.code === 'KeyV') { const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; }
-      else if (e.code === 'KeyM') cycleHeat();
+      else if (e.code === 'KeyC' && renderer3d) { renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); }
+      else if (e.code === 'KeyV' && renderer3d) { const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; }
+      else if (e.code === 'KeyM' && renderer3d) cycleHeat();
       else if (e.code === 'KeyP') captureScreenshotPNG();
       else if (e.code === 'Digit9') toggleAspect();
     });

@@ -129,15 +129,36 @@
         </div>
       </div>
       <div id="insp-stats" class="insp-stats"></div>
+      <div id="insp-goal-box" class="insp-goal-box">
+        <div class="insp-goal-head">
+          <span>🎯 Objetivo & Foco da IA</span>
+          <b id="insp-goal-pct">0% · Foco 85%</b>
+        </div>
+        <div class="goal-prog-bar"><div id="insp-goal-fill" class="goal-prog-fill" style="width:0%"></div></div>
+        <div id="insp-goal-step" class="insp-goal-step">Passo: —</div>
+        <div class="insp-goal-edit-row">
+          <input id="insp-goal-input" type="text" placeholder="Editar objetivo (ex: juntar 500 mil e casar)..." maxlength="120" />
+          <button type="button" id="btn-save-citizen-goal" class="icon-mini accent" title="Salvar novo objetivo para a IA">💾</button>
+        </div>
+        <div class="insp-goal-mode-row">
+          <select id="insp-focus-select" title="Modo do Assistente de Foco">
+            <option value="strict">🎯 Foco Forte (Anti-Desvio)</option>
+            <option value="balanced" selected>⚖️ Foco Equilibrado</option>
+            <option value="free">🕊️ Livre (Sem Assistente)</option>
+          </select>
+          <span id="insp-goal-tags" class="insp-goal-tags"></span>
+        </div>
+      </div>
       <div id="insp-needs" class="insp-needs"></div>
       <div id="insp-relations" class="insp-relations"></div>
       <div id="insp-traits" class="insp-traits"></div>
       <div id="insp-history" class="insp-history"></div>
 
       <!-- Botoes de Acao Direta no Cidadao -->
-      <div class="insp-manual-actions">
-        <button class="act-chip" data-act="work" title="Mandar trabalhar agora">💼 Trabalhar</button>
-        <button class="act-chip" data-act="invest" title="Investir 50% do saldo">📈 Investir</button>
+      <div class="insp-manual-actions five">
+        <button class="act-chip gold-chip" data-act="refocus" title="Assistente de Foco: redirecionar agora para o objetivo">🎯 Focar</button>
+        <button class="act-chip" data-act="work" title="Mandar trabalhar agora">💼 Trab.</button>
+        <button class="act-chip" data-act="invest" title="Investir 50% do saldo">📈 Invest.</button>
         <button class="act-chip" data-act="donate" title="Doar R$ 1.000 para os mais pobres">❤️ Doar</button>
         <button class="act-chip" data-act="hospital" title="Ir ao Hospital se cuidar">🏥 Saúde</button>
       </div>
@@ -421,21 +442,40 @@
                 <option value="rich">Centro (Elite / Mansão)</option>
               </select>
             </label>
-            <label class="field-lbl">Objetivo de Vida (IA Autônoma)
+            <label class="field-lbl">Modelo de Objetivo (ou Personalizado)
               <select id="cc-char-goal">
                 <option value="rich" selected>💰 Ficar Milionário & Investir</option>
                 <option value="mayor">🗳️ Virar Prefeito da Cidade</option>
                 <option value="family">❤️ Construir Família & Ajudar</option>
                 <option value="survive">🛡️ Sobreviver & Quitar Dívidas</option>
+                <option value="empire">🏢 Comprar Imóveis & Renda Passiva</option>
+                <option value="career">📈 Crescer na Carreira / Salário</option>
+                <option value="custom">✏️ Personalizado (Escrever Livre)</option>
               </select>
             </label>
           </div>
 
+          <div class="goal-custom-box">
+            <label class="field-lbl">🎯 Objetivo de Vida Personalizado (a IA lê e segue este texto!)
+              <input id="cc-char-goal-text" type="text" value="Ficar milionário (R$ 1 milhão) investindo e crescendo negócios" placeholder="Ex: Quitar dívidas, juntar 500 mil, comprar 3 imóveis e casar sem bets" maxlength="140" />
+            </label>
+            <div class="goal-assist-row">
+              <label class="field-lbl">🛡️ Assistente de Foco (Não sair da meta)
+                <select id="cc-goal-focus-mode">
+                  <option value="strict" selected>🎯 Foco Forte (Bloqueia desvios e guia passos)</option>
+                  <option value="balanced">⚖️ Equilibrado (Orienta rotina e decisões)</option>
+                  <option value="free">🕊️ Livre (IA decide sem assistente)</option>
+                </select>
+              </label>
+            </div>
+            <div id="cc-goal-ai-preview" class="goal-ai-preview"></div>
+          </div>
+
           <div class="cc-traits-grid">
-            <label>Ganância <input id="cc-t-greed" type="range" min="0" max="100" value="65" /></label>
-            <label>Cautela <input id="cc-t-caution" type="range" min="0" max="100" value="55" /></label>
-            <label>Empatia <input id="cc-t-empathy" type="range" min="0" max="100" value="60" /></label>
-            <label>Carisma <input id="cc-t-charisma" type="range" min="0" max="100" value="70" /></label>
+            <label>Ganância <b id="cc-v-greed">65</b> <input id="cc-t-greed" type="range" min="0" max="100" value="65" /></label>
+            <label>Cautela <b id="cc-v-caution">55</b> <input id="cc-t-caution" type="range" min="0" max="100" value="55" /></label>
+            <label>Empatia <b id="cc-v-empathy">60</b> <input id="cc-t-empathy" type="range" min="0" max="100" value="60" /></label>
+            <label>Carisma <b id="cc-v-charisma">70</b> <input id="cc-t-charisma" type="range" min="0" max="100" value="70" /></label>
           </div>
         </div>
 
