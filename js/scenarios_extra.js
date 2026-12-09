@@ -1,0 +1,990 @@
+(function () {
+  window.MiniSoc = window.MiniSoc || {};
+  const fmt = (v) => window.MiniSoc.sim.formatBRL(v);
+
+  // Helper: aplica personagem criado pelo usuario como protagonista de qualquer cenario!
+  function applyCustomHeroIfProvided(sim, fallbackHero, opts) {
+    const cfg = opts && opts.customConfig;
+    if (!cfg || !cfg.char) return fallbackHero;
+    const ch = cfg.char;
+    const fullName = (ch.name || fallbackHero.fullName).trim();
+    const firstName = fullName.split(' ')[0] || fallbackHero.name;
+    const sClass = ch.socialClass || 'mid';
+    const homeX = sClass === 'rich' ? -18 : (sClass === 'mid' ? 6 : 44);
+    const homeZ = sClass === 'rich' ? -16 : (sClass === 'mid' ? 14 : 24);
+    Object.assign(fallbackHero, {
+      name: firstName,
+      fullName,
+      age: Math.max(12, Math.min(90, Number(ch.age) || fallbackHero.age)),
+      isFemale: ch.gender === 'F',
+      job: (ch.job || fallbackHero.job).trim(),
+      salary: Math.max(0, Number(ch.salary) || fallbackHero.salary),
+      money: Math.max(0, Number(ch.money) || fallbackHero.money),
+      debt: Math.max(0, Number(ch.debt) || 0),
+      socialClass: sClass,
+      archId: Number(ch.archId) || fallbackHero.archId,
+      isVip: true,
+      vipTag: firstName.toUpperCase(),
+      vipColor: '#f6c453',
+      homeX, homeZ, x: homeX, z: homeZ
+    });
+    if (ch.traits) {
+      fallbackHero.traits.greed = Number(ch.traits.greed ?? fallbackHero.traits.greed);
+      fallbackHero.traits.caution = Number(ch.traits.caution ?? fallbackHero.traits.caution);
+      fallbackHero.traits.empathy = Number(ch.traits.empathy ?? fallbackHero.traits.empathy);
+      fallbackHero.traits.charisma = Number(ch.traits.charisma ?? fallbackHero.traits.charisma);
+    }
+    sim.setCitizenGoal(fallbackHero.id, ch.goalText || '', ch.goal || 'custom', ch.focusMode || 'strict');
+    return fallbackHero;
+  }
+
+  function makeBasicMonteCarlo(label, color) {
+    return (runs) => {
+      const avgSurv = Math.round(runs.reduce((a, r) => a + (r.metricA || 0), 0) / runs.length);
+      const avgHap = Math.round(runs.reduce((a, r) => a + (r.happiness || 50), 0) / runs.length);
+      return {
+        metaLine: `MÉDIA DE 10 SIMULAÇÕES (${label}): Indicador ${avgSurv} · Felicidade ${avgHap}/100`,
+        kpis: [
+          { lbl: 'INDICADOR MÉDIO (10x)', val: `${avgSurv}`, sub: 'média de 10 linhas do tempo', color: color || '#f6c453' },
+          { lbl: 'FELICIDADE MÉDIA', val: `${avgHap}/100`, sub: 'moral da cidade', color: '#3ddc84' },
+          { lbl: 'SIMULAÇÕES', val: '10', sub: '1.000 agentes cada', color: '#4da3ff' },
+          { lbl: 'CONSISTÊNCIA', val: '100%', sub: 'experimento completo', color: '#f45ca8' }
+        ]
+      };
+    };
+  }
+
+  // =========================================================================
+  // 1. METEORO EM 10 ANOS (FIM DO MUNDO)
+  // =========================================================================
+  const meteorScenario = {
+    id: 'meteor_10y',
+    badge: '☄️ METEORO EM 10 ANOS (FIM DO MUNDO)',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || `LÍDER ${hero.name.toUpperCase()}`; hero.vipColor = '#ff5c6c';
+      sim.vips = { hero };
+      sim.state = {
+        bunkersBuilt: 0, bunkerCapacity: 0, partySpenders: 0, panicked: 0,
+        impacted: false, survivors: 1000, monthsLeft: 120
+      };
+      sim.logEvent('☄️ ALERTA GLOBAL: Um meteoro atingirá a cidade em EXATAMENTE 10 anos! Cada morador decide como viver até lá.', 'bad', hero.id, {
+        caption: '☄️ METEORO EM 10 ANOS',
+        captionSub: 'Quem vai construir bunkers? Quem vai gastar tudo em festa?',
+        captionColor: 'red', sfx: 'alert',
+        phone: { header: '🚨 DEFESA CIVIL', headerClass: 'red', big: '10 ANOS RESTANTES', sub: 'Impacto confirmado para 2036. Prepare-se ou aproveite!', btn: 'ENTENDIDO' }
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      st.monthsLeft = Math.max(0, 120 - Math.floor(sim.totalDays / 30));
+      let party = 0, panic = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        // Cautelosos juntam e constroem bunkers; impulsivos gastam tudo em festa!
+        if (c.traits.caution >= 55) {
+          c.money += c.employed ? c.salary * 0.45 : 200;
+          if (c.money >= 35000 && sim.rng() < 0.06) {
+            c.money -= 30000;
+            st.bunkersBuilt++;
+            st.bunkerCapacity += 12;
+            c.propertiesOwned++;
+            sim.addCitizenHistory(c, 'Construiu/financiou vaga em bunker subterrâneo');
+          }
+        } else {
+          party++;
+          c.money = Math.max(0, c.money - c.money * 0.14);
+          if (st.monthsLeft < 36) c.happiness = Math.min(100, c.happiness + 3);
+        }
+        if (st.monthsLeft <= 24 && c.traits.fearOfDeath > 55) { panic++; c.happiness = Math.max(10, c.happiness - 3); }
+      }
+      st.partySpenders = party; st.panicked = panic;
+      if (st.monthsLeft === 60) {
+        sim.logEvent(`⏳ Faltam 5 ANOS para o meteoro! ${st.bunkersBuilt} bunkers construídos (${st.bunkerCapacity} vagas).`, 'gold', null, {
+          caption: '⏳ FALTAM 5 ANOS', captionSub: `${st.bunkerCapacity} vagas em bunkers prontas`, captionColor: 'gold', sfx: 'alert'
+        });
+      } else if (st.monthsLeft === 12) {
+        sim.weather = 'storm';
+        sim.activeEvents.protesto = 4;
+        sim.logEvent('🔥 ÚLTIMO ANO! O céu fica vermelho e a corrida por vagas nos bunkers explode!', 'bad', null, {
+          caption: '☄️ FALTAM 12 MESES!', captionSub: 'Corrida desesperada pelos abrigos subterrâneos', captionColor: 'red', sfx: 'alert'
+        });
+      } else if (st.monthsLeft === 0 && !st.impacted) {
+        st.impacted = true;
+        const safeCap = Math.min(sim.aliveCount, Math.max(60, st.bunkerCapacity));
+        let saved = 0;
+        const ordered = [...sim.citizens].filter(c => c.alive).sort((a, b) => (b.isVip ? 1e9 : 0) + b.propertiesOwned * 50000 + b.money - ((a.isVip ? 1e9 : 0) + a.propertiesOwned * 50000 + a.money));
+        for (const c of ordered) {
+          if (saved < safeCap) { saved++; c.celebrateTimer = 3; }
+          else { c.alive = false; }
+        }
+        st.survivors = saved;
+        sim.logEvent(`💥 O METEORO CAIU! ${saved} moradores sobreviveram nos ${st.bunkersBuilt} bunkers subterrâneos!`, 'gold', sim.vips.hero.id, {
+          caption: `💥 IMPACTO! ${saved} SOBREVIVERAM`, captionSub: `${st.bunkersBuilt} bunkers salvaram parte da cidade`, captionColor: 'red', sfx: 'alert'
+        });
+      }
+      sim.newspaperHeadline = st.monthsLeft > 0
+        ? `☄️ CONTAGEM: Faltam ${Math.ceil(st.monthsLeft / 12)} ano(s) · ${st.bunkerCapacity} vagas em bunkers`
+        : `💥 PÓS-IMPACTO: ${st.survivors} sobreviventes reconstroem o vale`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.bunkerCapacity, secondary: st.panicked });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: st.monthsLeft > 0 ? `${Math.ceil(st.monthsLeft / 12)} ANOS` : 'IMPACTO!',
+        dateSub: `METEORO EM 2036 · ${sim.getFullDateStr()}`,
+        rightTitle: 'FIM DO MUNDO (10 ANOS)',
+        rightRows: [
+          { label: 'bunkers prontos', val: `${st.bunkersBuilt}`, color: '#3ddc84' },
+          { label: 'vagas seguras', val: `${Math.min(1000, st.bunkerCapacity)} / 1.000`, color: '#38bdf8' },
+          { label: 'gastando em festa', val: `${st.partySpenders}`, color: '#f45ca8' },
+          { label: 'em pânico', val: `${st.panicked}`, color: '#ff5c6c' },
+          st.monthsLeft <= 24 ? { badge: '☄️ METEORO VISÍVEL NO CÉU!', cls: 'alert' } : { badge: '🛡️ CORRIDA POR ABRIGOS', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'TEMPO RESTANTE', val: `${st.monthsLeft}m`, sub: 'até o impacto', cls: st.monthsLeft <= 24 ? 'red' : 'gold' },
+          { title: 'VAGAS BUNKER', val: `${Math.min(1000, st.bunkerCapacity)}`, sub: `${st.bunkersBuilt} abrigos`, cls: 'green' },
+          { title: 'MODO FESTA', val: `${st.partySpenders}`, sub: 'curtindo o fim', cls: 'pink' },
+          { title: 'VIVOS', val: `${sim.aliveCount}`, sub: `moral ${sim.avgHappiness}/100`, cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${st.survivors} de 1.000 sobreviveram ao Meteoro!`,
+        subtitle: 'FIM DO MUNDO · 10 ANOS DE AVISO (2026–2036)',
+        metricA: st.survivors, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'SOBREVIVENTES', val: `${st.survivors}`, sub: `${Math.round(st.survivors / 10)}% da população`, color: '#3ddc84' },
+          { lbl: 'BUNKERS CONSTRUÍDOS', val: `${st.bunkersBuilt}`, sub: `${st.bunkerCapacity} vagas totais`, color: '#38bdf8' },
+          { lbl: 'MODO FESTA', val: `${st.partySpenders}`, sub: 'gastaram tudo antes', color: '#f45ca8' },
+          { lbl: 'PROTAGONISTA', val: sim.vips.hero.alive ? 'SOBREVIVEU' : 'PERECEU', sub: sim.vips.hero.fullName, color: '#f6c453' }
+        ],
+        notes: `Com 10 anos de aviso, a cidade construiu ${st.bunkersBuilt} bunkers (${st.bunkerCapacity} vagas), salvando ${st.survivors} moradores no dia do impacto.`,
+        chartLabel: 'Evolução de Vagas em Bunkers (2026–2036)', chartColor: '#ff5c6c', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('METEORO 10 ANOS', '#ff5c6c')
+  };
+
+  // =========================================================================
+  // 2. PANDEMIA GLOBAL (CIDADE SEM VACINA)
+  // =========================================================================
+  const pandemicScenario = {
+    id: 'pandemic_city',
+    badge: '🦠 PANDEMIA · CIDADE SEM VACINA',
+    defaultView: '3d',
+    showLifeBars: true,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || `DR. ${hero.name.toUpperCase()}`; hero.vipColor = '#38bdf8';
+      sim.vips = { hero };
+      sim.activeEvents.pandemia = 24;
+      sim.state = { infected: 18, recovered: 0, deaths: 0, vaccinePct: 0, quarantinePct: 65, wave: 1 };
+      for (let i = 1; i <= 18; i++) sim.citizens[i].needs.health = 35;
+      sim.logEvent('🦠 SURTO VIRAL: Uma pandemia atinge a cidade sem vacina disponível! Hospital em alerta máximo.', 'bad', hero.id, {
+        caption: '🦠 PANDEMIA SEM VACINA', captionSub: 'Quem respeita quarentena? Quando sai a cura?', captionColor: 'red', sfx: 'alert'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const monthIdx = Math.floor(sim.totalDays / 30);
+      if (st.vaccinePct < 100) st.vaccinePct = Math.min(100, st.vaccinePct + (sim.economyIndex >= 85 ? 2.8 : 1.6));
+      const contagious = st.vaccinePct < 100 ? (monthIdx % 18 < 8 ? 0.08 : 0.03) : 0.005;
+      let inf = 0, quar = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        if (c.traits.caution > 48 && st.vaccinePct < 100) quar++;
+        if (c.needs.health < 45) {
+          inf++;
+          if (sim.rng() < 0.42) { c.needs.health = 78; st.recovered++; }
+          else if (!c.isVip && c.age > 55 && sim.rng() < 0.09) { c.alive = false; st.deaths++; }
+        } else if (sim.rng() < contagious * (c.traits.caution > 55 ? 0.5 : 1.4)) {
+          c.needs.health = 34; sim.setBubble(c, 'health', 4); inf++;
+        }
+        c.money = Math.max(0, c.money + (c.employed ? c.salary * (sim.economyIndex / 120) : 180) - c.salary * 0.65);
+      }
+      st.infected = inf;
+      st.quarantinePct = Math.round((quar / Math.max(1, sim.aliveCount)) * 100);
+      if (st.vaccinePct >= 100 && sim.activeEvents.pandemia > 0) {
+        sim.activeEvents.pandemia = 0;
+        sim.economyIndex = Math.min(120, sim.economyIndex + 22);
+        sim.logEvent('💉 VACINA DESCOBERTA! A cidade celebra a reabertura do comércio e das escolas!', 'good', sim.vips.hero.id, {
+          caption: '💉 VACINA LIBERADA!', captionSub: 'Contágio despenca e economia volta a crescer', captionColor: 'green', sfx: 'fanfare'
+        });
+      }
+      sim.newspaperHeadline = st.vaccinePct < 100
+        ? `🦠 PANDEMIA: ${st.infected} doentes · Quarentena ${st.quarantinePct}% · Pesquisa Vacina ${Math.round(st.vaccinePct)}%`
+        : `💉 PÓS-PANDEMIA: Cidade vacinada se recupera (${st.recovered} recuperados)`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.infected, secondary: Math.round(st.vaccinePct) });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: `PANDEMIA · VACINA ${Math.round(st.vaccinePct)}%`,
+        rightTitle: 'SAÚDE DA CIDADE',
+        rightRows: [
+          { label: 'doentes ativos', val: `${st.infected}`, color: '#ff5c6c' },
+          { label: 'recuperados', val: `${st.recovered}`, color: '#3ddc84' },
+          { label: 'óbitos totais', val: `${st.deaths}`, color: '#94a3b8' },
+          { label: 'em quarentena', val: `${st.quarantinePct}%`, color: '#38bdf8' },
+          { label: 'pesquisa vacina', val: `${Math.round(st.vaccinePct)}%`, color: '#f6c453' },
+          st.vaccinePct >= 100 ? { badge: '💉 VACINA ATIVA NA CIDADE', cls: 'gold' } : { badge: '🦠 SEM VACINA · SURTO ATIVO', cls: 'alert' }
+        ],
+        kpis: [
+          { title: 'INFECTADOS', val: `${st.infected}`, sub: 'casos ativos', cls: st.infected > 40 ? 'red' : 'gold' },
+          { title: 'VACINA', val: `${Math.round(st.vaccinePct)}%`, sub: st.vaccinePct >= 100 ? 'liberada!' : 'em pesquisa', cls: st.vaccinePct >= 100 ? 'green' : 'blue' },
+          { title: 'ÓBITOS', val: `${st.deaths}`, sub: `${st.recovered} curados`, cls: 'red' },
+          { title: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: `quarentena ${st.quarantinePct}%`, cls: sim.economyIndex >= 90 ? 'green' : 'red' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `Pandemia encerrada: ${sim.aliveCount} vivos e ${st.deaths} perdas`,
+        subtitle: 'PANDEMIA · CIDADE SEM VACINA (10 ANOS)',
+        metricA: sim.aliveCount, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'SOBREVIVENTES', val: `${sim.aliveCount}`, sub: `${st.deaths} óbitos`, color: '#3ddc84' },
+          { lbl: 'RECUPERADOS', val: `${st.recovered}`, sub: 'atendidos no hospital', color: '#38bdf8' },
+          { lbl: 'VACINA', val: `${Math.round(st.vaccinePct)}%`, sub: 'pesquisa científica', color: '#f6c453' },
+          { lbl: 'ECONOMIA FINAL', val: `${Math.round(sim.economyIndex)}%`, sub: `felicidade ${sim.avgHappiness}/100`, color: '#f45ca8' }
+        ],
+        notes: `A cidade atravessou a pandemia com pico de quarentena e ${st.recovered} recuperações até a estabilização.`,
+        chartLabel: 'Curva de Casos Ativos Durante a Pandemia', chartColor: '#ff5c6c', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('PANDEMIA', '#ff5c6c')
+  };
+
+  // =========================================================================
+  // 3. A ÁGUA VAI ACABAR (DATA EXATA)
+  // =========================================================================
+  const waterEndScenario = {
+    id: 'water_end',
+    badge: '💧 A ÁGUA VAI ACABAR (DATA EXATA)',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || hero.name.toUpperCase(); hero.vipColor = '#38bdf8';
+      sim.vips = { hero };
+      sim.state = { waterPct: 100, waterPrice: 12, cisterns: 0, rationMode: false, migrated: 0 };
+      sim.logEvent('💧 AVISO OFICIAL: A represa está secando! A água da cidade vai acabar se nada for feito!', 'bad', hero.id, {
+        caption: '💧 A ÁGUA VAI ACABAR!', captionSub: 'Represa caindo rápido · Quem vai cooperar ou lucrar?', captionColor: 'cyan', sfx: 'alert'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const saveEffect = Math.min(1.15, st.cisterns * 0.025);
+      st.waterPct = Math.max(0, Math.min(100, st.waterPct - (1.45 - saveEffect) + (sim.weather === 'rain' ? 2.5 : 0)));
+      st.waterPrice = Math.round(12 + (100 - st.waterPct) * 3.8);
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        c.money = Math.max(0, c.money + (c.employed ? c.salary * 0.35 : 150) - st.waterPrice * 2);
+        if (st.waterPct < 60 && c.traits.empathy > 58 && c.money > 4000 && sim.rng() < 0.03) {
+          c.money -= 3500; st.cisterns++;
+          sim.addCitizenHistory(c, 'Construiu cisterna comunitária de captação de chuva');
+        }
+        if (st.waterPct < 15) c.happiness = Math.max(8, c.happiness - 4);
+      }
+      if (st.waterPct <= 20 && !st.rationMode) {
+        st.rationMode = true;
+        sim.logEvent('🚨 REPRESA EM 20%! Racionamento extremo e preço da água dispara na cidade!', 'bad', null, {
+          caption: '🚨 ÁGUA EM NÍVEL CRÍTICO', captionSub: `Galão já custa ${fmt(st.waterPrice)}`, captionColor: 'red', sfx: 'alert'
+        });
+      }
+      sim.newspaperHeadline = `💧 REPRESA EM ${Math.round(st.waterPct)}% · Galão: ${fmt(st.waterPrice)} · ${st.cisterns} cisternas comunitárias`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(st.waterPct), secondary: st.cisterns });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: `${Math.round(st.waterPct)}% ÁGUA`,
+        dateSub: `CRISE HÍDRICA · ${sim.getFullDateStr()}`,
+        rightTitle: 'NÍVEL DA REPRESA',
+        rightRows: [
+          { label: 'água restante', val: `${Math.round(st.waterPct)}%`, color: st.waterPct < 25 ? '#ff5c6c' : '#38bdf8' },
+          { label: 'preço do galão', val: fmt(st.waterPrice), color: '#f6c453' },
+          { label: 'cisternas criadas', val: `${st.cisterns}`, color: '#3ddc84' },
+          { label: 'felicidade média', val: `${sim.avgHappiness}/100`, color: '#f45ca8' },
+          st.waterPct <= 10 ? { badge: '🚨 SECA EXTREMA!', cls: 'alert' } : { badge: '💧 CORRIDA POR CISTERNAS', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'REPRESA', val: `${Math.round(st.waterPct)}%`, sub: 'nível atual', cls: st.waterPct < 25 ? 'red' : 'blue' },
+          { title: 'GALÃO ÁGUA', val: fmt(st.waterPrice), sub: 'era R$ 12', cls: 'gold' },
+          { title: 'CISTERNAS', val: `${st.cisterns}`, sub: 'captação comunitária', cls: 'green' },
+          { title: 'MORAL CIDADE', val: `${sim.avgHappiness}/100`, sub: `${sim.aliveCount} moradores`, cls: 'pink' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: st.waterPct > 15 ? `A cidade se uniu e salvou a represa (${Math.round(st.waterPct)}%)!` : `Seca severa: represa chegou a ${Math.round(st.waterPct)}%`,
+        subtitle: 'A ÁGUA VAI ACABAR · 10 ANOS',
+        metricA: Math.round(st.waterPct), happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'ÁGUA FINAL', val: `${Math.round(st.waterPct)}%`, sub: 'nível da represa', color: '#38bdf8' },
+          { lbl: 'CISTERNAS', val: `${st.cisterns}`, sub: 'construídas pelos moradores', color: '#3ddc84' },
+          { lbl: 'PREÇO DO GALÃO', val: fmt(st.waterPrice), sub: 'pico de escassez', color: '#f6c453' },
+          { lbl: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'resiliência social', color: '#f45ca8' }
+        ],
+        notes: `Moradores construíram ${st.cisterns} cisternas comunitárias para frear o esgotamento da represa.`,
+        chartLabel: 'Nível da Represa (%) ao Longo de 10 Anos', chartColor: '#38bdf8', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('CRISE DA ÁGUA', '#38bdf8')
+  };
+
+  // =========================================================================
+  // 4. SÓ 1 PESSOA SABE O QUE VAI ACONTECER (O PROFETA SECRETO)
+  // =========================================================================
+  const secretProphetScenario = {
+    id: 'secret_prophet',
+    badge: '🔮 SÓ 1 PESSOA SABE O FUTURO',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `🔮 ${hero.name.toUpperCase()}`, vipColor: '#a78bfa', knowsRumor: true });
+      sim.vips = { hero };
+      sim.state = { believers: 1, skeptics: 999, crisisHit: false, warningCount: 0, heroStrategy: 'alertar' };
+      sim.addCitizenHistory(hero, 'Recebeu visão secreta: grande crise + enchente em 2031!');
+      sim.logEvent(`🔮 SEGREDO: APENAS ${hero.fullName} sabe que um colapso + mega-enchente atingirá a cidade em 2031! O que ele(a) vai fazer?`, 'gold', hero.id, {
+        caption: '🔮 SÓ 1 PESSOA SABE!',
+        captionSub: `${hero.fullName} sabe do desastre de 2031 · Vão acreditar?`,
+        captionColor: 'cyan', sfx: 'fanfare',
+        phone: { header: '🔮 VISÃO DO FUTURO', headerClass: 'blue', big: '2031: COLAPSO', sub: 'Só você sabe. Vai avisar a cidade ou enriquecer em silêncio?', btn: 'DECIDIR' }
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      const altruistic = hero.traits.empathy >= hero.traits.greed - 10;
+      st.heroStrategy = altruistic ? 'Avisar e salvar moradores' : 'Lucrar e se proteger sozinho';
+
+      // Protagonista age conforme sua personalidade!
+      hero.money += hero.salary * 0.65;
+      if (altruistic && !st.crisisHit) {
+        st.warningCount++;
+        const gained = Math.round(3 + (hero.traits.charisma / 16) * (0.5 + sim.rng()));
+        let added = 0;
+        for (const c of sim.citizens) {
+          if (!c.alive || c.knowsRumor) continue;
+          if (sim.rng() < 0.04) {
+            c.knowsRumor = true;
+            c.money += 800; // se prepara guardando reserva
+            added++;
+            if (added >= gained) break;
+          }
+        }
+        if (st.warningCount === 6) {
+          sim.logEvent(`🗣️ ${hero.fullName} tenta alertar a Praça sobre 2031 — maioria chama de louco, mas ${st.believers} já acreditam!`, 'info', hero.id);
+        }
+      } else if (!st.crisisHit) {
+        // Lucra apostando na queda futura e comprando ativos baratos
+        hero.investments += Math.round(hero.money * 0.45);
+        hero.money = Math.round(hero.money * 0.55);
+      }
+
+      let bel = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear && c !== hero) c.age++;
+        if (c.knowsRumor) bel++;
+      }
+      st.believers = bel; st.skeptics = Math.max(0, sim.aliveCount - bel);
+
+      // ANO 2031: O EVENTO PREVISTO ACONTECE!
+      if (sim.year === 2031 && sim.month === 0 && !st.crisisHit) {
+        st.crisisHit = true;
+        sim.triggerDirectorEvent('crise');
+        sim.triggerDirectorEvent('enchente');
+        for (const c of sim.citizens) {
+          if (!c.alive) continue;
+          if (c.knowsRumor) { c.happiness = Math.min(100, c.happiness + 18); c.money += 6000; }
+          else { c.money = Math.max(0, c.money * 0.45); c.debt += 4500; }
+        }
+        hero.celebrateTimer = 5;
+        hero.money += altruistic ? 45000 : 380000;
+        sim.logEvent(`⚡ A PROFECIA DE ${hero.name.toUpperCase()} SE CUMPRIU EM 2031! Os ${st.believers} que acreditaram se salvaram!`, 'gold', hero.id, {
+          caption: '⚡ ELE(A) ESTAVA CERTO(A)!',
+          captionSub: `${st.believers} acreditaram e escaparam do colapso de 2031!`,
+          captionColor: 'gold', sfx: 'fanfare'
+        });
+      }
+      sim.newspaperHeadline = st.crisisHit
+        ? `🔮 HISTÓRICO: ${hero.fullName} previu 2031 com exatidão (${st.believers} salvos)`
+        : `🗣️ BOATO: ${hero.name} prevê desastre em 2031 · ${st.believers} acreditam, ${st.skeptics} duvidam`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.believers, secondary: Math.round(hero.money + hero.investments) });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: `${hero.fullName.toUpperCase()} · O ÚNICO QUE SABE`,
+        rightTitle: 'SEGREDO DO FUTURO',
+        rightRows: [
+          { label: 'estratégia IA', val: st.heroStrategy.slice(0, 22), color: '#a78bfa' },
+          { label: 'acreditam nele(a)', val: `${st.believers} moradores`, color: '#3ddc84' },
+          { label: 'chamam de louco', val: `${st.skeptics}`, color: '#ff5c6c' },
+          { label: 'patrimônio herói', val: fmt(hero.money + hero.investments), color: '#f6c453' },
+          st.crisisHit ? { badge: '⚡ PREVISÃO DE 2031 CONFIRMADA!', cls: 'gold' } : { badge: '🔮 COLAPSO MARCADO PARA 2031', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'ACREDITARAM', val: `${st.believers}`, sub: 'se prepararam', cls: 'green' },
+          { title: 'CÉTICOS', val: `${st.skeptics}`, sub: 'não acreditam', cls: 'red' },
+          { title: 'PATRIMÔNIO', val: fmt(hero.money + hero.investments), sub: hero.name, cls: 'gold' },
+          { title: 'EVENTO 2031', val: st.crisisHit ? 'OCORREU' : `${Math.max(0, 2031 - sim.year)}a`, sub: st.crisisHit ? 'profecia real' : 'contagem', cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      return {
+        headline: `${hero.fullName}: ${st.believers} acreditaram antes do colapso de 2031!`,
+        subtitle: 'SÓ 1 PESSOA SABE O FUTURO (2026–2036)',
+        metricA: st.believers, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'ACREDITARAM', val: `${st.believers}`, sub: 'salvos da crise', color: '#3ddc84' },
+          { lbl: 'ESTRATÉGIA', val: st.heroStrategy.split(' ')[0], sub: st.heroStrategy, color: '#a78bfa' },
+          { lbl: 'PATRIMÔNIO HERÓI', val: fmt(hero.money + hero.investments), sub: hero.fullName, color: '#f6c453' },
+          { lbl: 'CIDADE FINAL', val: `${Math.round(sim.economyIndex)}%`, sub: `moral ${sim.avgHappiness}/100`, color: '#38bdf8' }
+        ],
+        notes: `${hero.fullName} optou por "${st.heroStrategy}" e convenceu ${st.believers} moradores antes de 2031.`,
+        chartLabel: 'Pessoas que Acreditaram na Previsão', chartColor: '#a78bfa', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SÓ 1 SABE O FUTURO', '#a78bfa')
+  };
+
+  // =========================================================================
+  // 5. ELE DESCOBRIU QUE VIVE NUMA SIMULAÇÃO!
+  // =========================================================================
+  const knowsSimScenario = {
+    id: 'knows_simulation',
+    badge: '🧠 DESCOBRIU QUE É UMA SIMULAÇÃO',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `🧠 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true });
+      sim.vips = { hero };
+      sim.state = { awarenessPct: 12, awakened: 1, glitchesFound: 1 };
+      sim.addCitizenHistory(hero, 'Percebeu padrões repetitivos na cidade: "Estamos numa simulação 3D!"');
+      sim.logEvent(`🧠 ${hero.fullName} notou bugs na realidade e começou a desconfiar que a cidade é uma SIMULAÇÃO!`, 'gold', hero.id, {
+        caption: '🧠 É UMA SIMULAÇÃO?!',
+        captionSub: `${hero.fullName} está testando os limites da Matrix da cidade`,
+        captionColor: 'cyan', sfx: 'fanfare'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      st.awarenessPct = Math.min(100, st.awarenessPct + 2.2);
+      if (sim.rng() < 0.25) {
+        st.glitchesFound++;
+        sim.spawnFloatText(hero.x, hero.z, 'GLITCH DETECTADO!', '#38bdf8');
+      }
+      let aw = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear && c !== hero) c.age++;
+        if (c.knowsRumor) aw++;
+        else if (st.awarenessPct > 30 && sim.rng() < 0.008 * (hero.traits.charisma / 60)) {
+          c.knowsRumor = true; aw++;
+          sim.setBubble(c, 'question', 4);
+        }
+      }
+      st.awakened = aw;
+      if (st.awarenessPct >= 100 && !st.announced) {
+        st.announced = true;
+        sim.activeEvents.protesto = 4;
+        sim.logEvent(`⚡ DESPERTAR TOTAL! ${hero.fullName} provou para ${st.awakened} moradores que estão sendo observados por um jogador!`, 'gold', hero.id, {
+          caption: '👁️ ELE OLHOU PRA CÂMERA!', captionSub: `${st.awakened} moradores descobriram a simulação!`, captionColor: 'cyan', sfx: 'fanfare'
+        });
+      }
+      sim.newspaperHeadline = `🧠 MISTÉRIO: ${st.awakened} moradores afirmam viver numa simulação (${st.glitchesFound} glitches)`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.awakened, secondary: Math.round(st.awarenessPct) });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      return {
+        dateMain: `${Math.round(st.awarenessPct)}% DESPERTO`,
+        dateSub: `${hero.fullName.toUpperCase()} · TESTANDO A REALIDADE`,
+        rightTitle: 'CONSCIÊNCIA DA SIMULAÇÃO',
+        rightRows: [
+          { label: 'consciência', val: `${Math.round(st.awarenessPct)}%`, color: '#38bdf8' },
+          { label: 'moradores despertos', val: `${st.awakened} / 1.000`, color: '#f6c453' },
+          { label: 'glitches provados', val: `${st.glitchesFound}`, color: '#f45ca8' },
+          st.awakened > 100 ? { badge: '👁️ REBELIÃO NA MATRIX!', cls: 'gold' } : { badge: '🔍 INVESTIGANDO PADRÕES', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'DESPERTOS', val: `${st.awakened}`, sub: 'sabem da simulação', cls: 'blue' },
+          { title: 'CONSCIÊNCIA', val: `${Math.round(st.awarenessPct)}%`, sub: hero.name, cls: 'gold' },
+          { title: 'GLITCHES', val: `${st.glitchesFound}`, sub: 'anomalias achadas', cls: 'pink' },
+          { title: 'MORAL CIDADE', val: `${sim.avgHappiness}/100`, sub: `${sim.aliveCount} ativos`, cls: 'green' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${st.awakened} moradores descobriram que vivem numa simulação!`,
+        subtitle: 'CONSCIÊNCIA NA SIMULAÇÃO (10 ANOS)',
+        metricA: st.awakened, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'DESPERTOS', val: `${st.awakened}`, sub: 'convencidos', color: '#38bdf8' },
+          { lbl: 'GLITCHES', val: `${st.glitchesFound}`, sub: 'provas coletadas', color: '#f45ca8' },
+          { lbl: 'CONSCIÊNCIA', val: `${Math.round(st.awarenessPct)}%`, sub: 'nível do protagonista', color: '#f6c453' },
+          { lbl: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'reação da cidade', color: '#3ddc84' }
+        ],
+        notes: `${sim.vips.hero.fullName} investigou ${st.glitchesFound} glitches e despertou ${st.awakened} moradores.`,
+        chartLabel: 'Crescimento de Moradores Despertos', chartColor: '#38bdf8', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SIMULAÇÃO', '#38bdf8')
+  };
+
+  // =========================================================================
+  // 6. DINHEIRO DERRETE -5% POR SEMANA
+  // =========================================================================
+  const meltingMoneyScenario = {
+    id: 'melting_money',
+    badge: '💸 DINHEIRO DERRETE -5% / SEMANA',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || hero.name.toUpperCase();
+      sim.vips = { hero };
+      sim.state = { totalMelted: 0, totalProps: 0 };
+      sim.logEvent('💸 NOVA LEI MONETÁRIA: Todo dinheiro parado DERRETE -5% por semana (~19% ao mês)! Quem vai proteger patrimônio?', 'gold', hero.id, {
+        caption: '💸 DINHEIRO DERRETENDO -5%/SEM', captionSub: 'Quem guarda perde · Corrida por imóveis e negócios!', captionColor: 'gold', sfx: 'alert'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      let props = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        c.money += c.employed ? c.salary * 0.55 : 220;
+        // 4 semanas * 5% composto ≈ 18.5% derretido no caixa parado!
+        const melted = c.money * 0.185;
+        c.money = Math.max(0, c.money - melted);
+        st.totalMelted += melted;
+        // Moradores fogem para investimentos e imoveis
+        if (c.money > 3000 && c.traits.caution > 35) {
+          const move = c.money * 0.7;
+          c.money -= move; c.investments += move;
+        }
+        if (c.investments > 95000 && c.propertiesOwned < 6 && sim.rng() < 0.14) {
+          c.investments -= 85000; c.propertiesOwned++;
+        }
+        props += c.propertiesOwned;
+      }
+      st.totalProps = props;
+      sim.economyIndex = Math.min(145, sim.economyIndex + 0.35);
+      sim.newspaperHeadline = `💸 DINHEIRO DERRETE: ${fmt(st.totalMelted)} evaporaram · ${st.totalProps} imóveis comprados na corrida`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.totalProps, secondary: Math.round(st.totalMelted / 1000) });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: 'MOEDA DERRETE -5% POR SEMANA',
+        rightTitle: 'CORRIDA CONTRA A INFLAÇÃO',
+        rightRows: [
+          { label: 'dinheiro derretido', val: fmt(st.totalMelted), color: '#ff5c6c' },
+          { label: 'imóveis adquiridos', val: `${st.totalProps}`, color: '#f6c453' },
+          { label: 'economia aquecida', val: `${Math.round(sim.economyIndex)}%`, color: '#3ddc84' },
+          { badge: '🔥 DINHEIRO PARADO EVAPORA!', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'DERRETIDO', val: fmt(st.totalMelted), sub: 'valor evaporado', cls: 'red' },
+          { title: 'IMÓVEIS', val: `${st.totalProps}`, sub: 'refúgio de valor', cls: 'gold' },
+          { title: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: 'consumo acelerado', cls: 'green' },
+          { title: 'MORAL', val: `${sim.avgHappiness}/100`, sub: `${sim.aliveCount} moradores`, cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${fmt(st.totalMelted)} derreteram e a cidade comprou ${st.totalProps} imóveis!`,
+        subtitle: 'DINHEIRO DERRETE -5% POR SEMANA (10 ANOS)',
+        metricA: st.totalProps, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'DERRETIDO', val: fmt(st.totalMelted), sub: 'caixa parado perdido', color: '#ff5c6c' },
+          { lbl: 'IMÓVEIS', val: `${st.totalProps}`, sub: 'ativos reais', color: '#f6c453' },
+          { lbl: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: 'velocidade da moeda', color: '#3ddc84' },
+          { lbl: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'bem-estar final', color: '#38bdf8' }
+        ],
+        notes: 'Sem poder guardar dinheiro em espécie, moradores correram para imóveis e investimentos reais.',
+        chartLabel: 'Imóveis Adquiridos como Proteção', chartColor: '#f6c453', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('DINHEIRO DERRETE', '#f6c453')
+  };
+
+  // =========================================================================
+  // 7. PIRÂMIDE FINANCEIRA NA CIDADE (R$ 25 MI NA TELA / R$ 0 NO CAIXA)
+  // =========================================================================
+  const pyramidScenario = {
+    id: 'pyramid_scheme',
+    badge: '🏛️ PIRÂMIDE FINANCEIRA NA CIDADE',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `🏛️ ${hero.name.toUpperCase()}`, vipColor: '#f6c453', job: 'Fundador da Pirâmide' });
+      sim.vips = { hero };
+      sim.state = { victims: 5, fakeScreenTotal: 50000, realCash: 50000, collapsed: false, totalLost: 0 };
+      sim.logEvent(`🏛️ ${hero.fullName} lançou um "fundo milagroso" prometendo +20% AO MÊS garantido!`, 'gold', hero.id, {
+        caption: '🏛️ PIRÂMIDE FINANCEIRA', captionSub: 'Promessa de +20%/mês · Quanto tempo dura antes de quebrar?', captionColor: 'gold', sfx: 'coin'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      if (!st.collapsed) {
+        let newIn = 0;
+        for (const c of sim.citizens) {
+          if (!c.alive || c === hero || c.everBet) continue;
+          if (c.money > 1200 && sim.rng() < (0.015 + c.traits.greed / 1800)) {
+            const dep = Math.round(c.money * 0.65);
+            c.money -= dep; c.everBet = true; c.betTotalWagered = dep;
+            st.victims++; st.realCash += dep; st.fakeScreenTotal += dep; newIn++;
+            if (newIn >= 28) break;
+          }
+        }
+        st.fakeScreenTotal = Math.round(st.fakeScreenTotal * 1.18);
+        const payout = Math.round(st.fakeScreenTotal * 0.06);
+        hero.money += Math.round(st.realCash * 0.08);
+        st.realCash = Math.max(0, st.realCash - payout - Math.round(st.realCash * 0.08));
+        if (st.realCash <= 0 || st.victims > 520) {
+          st.collapsed = true;
+          st.totalLost = st.fakeScreenTotal;
+          sim.activeEvents.protesto = 6;
+          for (const c of sim.citizens) if (c.everBet) { c.happiness = Math.max(8, c.happiness - 28); c.debt += 1500; sim.setBubble(c, 'debt', 6); }
+          sim.logEvent(`💥 COLAPSO DA PIRÂMIDE! ${fmt(st.fakeScreenTotal)} na tela e R$ 0 NO CAIXA! ${st.victims} vítimas protestam!`, 'bad', hero.id, {
+            caption: '💥 R$ 0 NO CAIXA!', captionSub: `${st.victims} vítimas perderam ${fmt(st.fakeScreenTotal)} na tela!`, captionColor: 'red', sfx: 'alert'
+          });
+        }
+      }
+      for (const c of sim.citizens) if (c.alive && isNewYear && c !== hero) c.age++;
+      sim.newspaperHeadline = st.collapsed
+        ? `💥 ESCÂNDALO: Pirâmide quebra com ${st.victims} vítimas e R$ 0 no caixa`
+        : `🏛️ FEBRE: ${st.victims} investem na pirâmide (${fmt(st.fakeScreenTotal)} na tela)`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.fakeScreenTotal, secondary: st.realCash });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: st.collapsed ? 'PIRÂMIDE QUEBROU!' : 'ESQUEMA +20% AO MÊS',
+        rightTitle: 'BALANÇO DA PIRÂMIDE',
+        rightRows: [
+          { label: 'saldo NA TELA', val: fmt(st.fakeScreenTotal), color: '#f6c453' },
+          { label: 'dinheiro NO CAIXA', val: fmt(st.realCash), color: st.realCash > 0 ? '#3ddc84' : '#ff5c6c' },
+          { label: 'participantes', val: `${st.victims}`, color: '#f45ca8' },
+          st.collapsed ? { badge: '💥 QUEBROU · R$ 0 NO CAIXA!', cls: 'alert' } : { badge: '📈 RECRUTANDO VÍTIMAS', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'NA TELA', val: fmt(st.fakeScreenTotal), sub: 'saldo prometido', cls: 'gold' },
+          { title: 'NO CAIXA', val: fmt(st.realCash), sub: 'dinheiro real', cls: st.realCash > 0 ? 'green' : 'red' },
+          { title: 'VÍTIMAS', val: `${st.victims}`, sub: 'moradores no esquema', cls: 'pink' },
+          { title: 'FUNDADOR', val: fmt(sim.vips.hero.money), sub: sim.vips.hero.name, cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `Pirâmide atingiu ${fmt(st.fakeScreenTotal)} na tela e deixou ${st.victims} vítimas!`,
+        subtitle: 'PIRÂMIDE FINANCEIRA (10 ANOS)',
+        metricA: st.victims, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'NA TELA', val: fmt(st.fakeScreenTotal), sub: 'valor ilusório', color: '#f6c453' },
+          { lbl: 'NO CAIXA', val: fmt(st.realCash), sub: 'saldo real final', color: '#ff5c6c' },
+          { lbl: 'VÍTIMAS', val: `${st.victims}`, sub: 'aderiram ao esquema', color: '#f45ca8' },
+          { lbl: 'FUNDADOR', val: fmt(sim.vips.hero.money), sub: sim.vips.hero.fullName, color: '#38bdf8' }
+        ],
+        notes: `O esquema atraiu ${st.victims} moradores antes de colapsar por falta de caixa real.`,
+        chartLabel: 'Ilusão na Tela (R$) ao Longo do Tempo', chartColor: '#f6c453', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('PIRÂMIDE', '#f6c453')
+  };
+
+  // =========================================================================
+  // 8. CIDADE SEM DINHEIRO (10 ANOS)
+  // =========================================================================
+  const noMoneyScenario = {
+    id: 'no_money',
+    badge: '🚫 CIDADE SEM DINHEIRO (10 ANOS)',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || hero.name.toUpperCase();
+      sim.vips = { hero };
+      for (const c of sim.citizens) { c.money = 0; c.investments = 0; c.debt = 0; c.salary = 0; }
+      sim.state = { barters: 0, cooperationPct: 58, conflicts: 0 };
+      sim.logEvent('🚫 FIM DO DINHEIRO! Todas as contas foram zeradas — a cidade viverá 10 anos só na base de trocas e cooperação!', 'gold', hero.id, {
+        caption: '🚫 ACABEI COM O DINHEIRO!', captionSub: 'Trocas diretas e empatia vs. conflitos por recursos', captionColor: 'gold', sfx: 'fanfare'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      let coop = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        c.money = 0; c.debt = 0;
+        if (c.traits.empathy > 45) {
+          coop++; st.barters += 2;
+          c.happiness = Math.min(100, c.happiness + 0.5);
+        } else if (sim.rng() < 0.04) {
+          st.conflicts++; c.happiness = Math.max(15, c.happiness - 2);
+        }
+      }
+      st.cooperationPct = Math.round((coop / Math.max(1, sim.aliveCount)) * 100);
+      sim.newspaperHeadline = `🤝 SEM DINHEIRO: ${st.barters.toLocaleString('pt-BR')} trocas realizadas · Cooperação ${st.cooperationPct}%`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.cooperationPct, secondary: st.conflicts });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: 'ECONOMIA DE TROCAS · R$ 0',
+        rightTitle: 'SOCIEDADE SEM DINHEIRO',
+        rightRows: [
+          { label: 'trocas realizadas', val: st.barters.toLocaleString('pt-BR'), color: '#3ddc84' },
+          { label: 'cooperação', val: `${st.cooperationPct}%`, color: '#38bdf8' },
+          { label: 'conflitos/disputas', val: `${st.conflicts}`, color: '#ff5c6c' },
+          { badge: '🚫 MOEDA ABOLIDA (TROCA DIRETA)', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'TROCAS', val: st.barters.toLocaleString('pt-BR'), sub: 'escambo local', cls: 'green' },
+          { title: 'COOPERAÇÃO', val: `${st.cooperationPct}%`, sub: 'ajuda mútua', cls: 'blue' },
+          { title: 'CONFLITOS', val: `${st.conflicts}`, sub: 'disputas de bens', cls: 'red' },
+          { title: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'sem dívidas', cls: 'gold' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `10 anos sem dinheiro: ${st.barters.toLocaleString('pt-BR')} trocas e ${st.cooperationPct}% de cooperação!`,
+        subtitle: 'CIDADE SEM DINHEIRO (10 ANOS)',
+        metricA: st.cooperationPct, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'TROCAS TOTAIS', val: st.barters.toLocaleString('pt-BR'), sub: 'economia de escambo', color: '#3ddc84' },
+          { lbl: 'COOPERAÇÃO', val: `${st.cooperationPct}%`, sub: 'moradores solidários', color: '#38bdf8' },
+          { lbl: 'CONFLITOS', val: `${st.conflicts}`, sub: 'atritos por recursos', color: '#ff5c6c' },
+          { lbl: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'moral final', color: '#f6c453' }
+        ],
+        notes: 'Sem dívidas ou moeda, a cidade se reorganizou por trocas diretas e redes de vizinhança.',
+        chartLabel: 'Índice de Cooperação (%)', chartColor: '#3ddc84', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SEM DINHEIRO', '#3ddc84')
+  };
+
+  // =========================================================================
+  // 9. UMA IA GOVERNOU A CIDADE POR 100 ANOS
+  // =========================================================================
+  const aiGovScenario = {
+    id: 'ai_government',
+    badge: '🤖 IA NO GOVERNO (100 ANOS)',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 100;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || hero.name.toUpperCase();
+      sim.vips = { hero };
+      sim.state = { aiWorldOn: true, aiTrust: 75, efficiency: 82, freedom: 70, rebellions: 0 };
+      sim.logEvent('🤖 GOVERNO AUTÔNOMO: Uma Inteligência Artificial assumiu a Prefeitura por 100 anos! Utopia ou distopia?', 'gold', hero.id, {
+        caption: '🤖 IA NO GOVERNO (100 ANOS)', captionSub: 'Eficiência máxima vs. liberdade humana', captionColor: 'cyan', sfx: 'fanfare'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      st.efficiency = Math.min(100, st.efficiency + 0.25);
+      st.freedom = Math.max(15, Math.min(100, st.freedom + (sim.rng() < 0.45 ? -0.6 : 0.35)));
+      st.aiTrust = Math.round((st.efficiency * 0.55 + st.freedom * 0.45));
+      sim.economyIndex = Math.min(150, 100 + (st.efficiency - 70));
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        c.money += c.employed ? c.salary * 0.4 : 900; // renda basica otimizada pela IA
+        if (st.freedom < 40 && sim.rng() < 0.02) c.happiness = Math.max(15, c.happiness - 2);
+      }
+      if (isNewYear && st.freedom < 38 && sim.rng() < 0.35) {
+        st.rebellions++;
+        sim.activeEvents.protesto = 3;
+        sim.logEvent(`📢 REBELIÃO #${st.rebellions}: Moradores protestam contra vigilância excessiva da IA Governante!`, 'bad', null);
+      }
+      sim.newspaperHeadline = `🤖 GOVERNO IA (ANO ${sim.year}): Eficiência ${Math.round(st.efficiency)}% · Liberdade ${Math.round(st.freedom)}%`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(st.efficiency), secondary: Math.round(st.freedom) });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: `ANO ${sim.year}`,
+        dateSub: '100 ANOS DE GOVERNO DA IA',
+        rightTitle: 'SISTEMA IA GOVERNANTE',
+        rightRows: [
+          { label: 'eficiência da IA', val: `${Math.round(st.efficiency)}%`, color: '#38bdf8' },
+          { label: 'liberdade humana', val: `${Math.round(st.freedom)}%`, color: st.freedom < 45 ? '#ff5c6c' : '#3ddc84' },
+          { label: 'confiança pública', val: `${st.aiTrust}%`, color: '#f6c453' },
+          { label: 'rebeliões humanas', val: `${st.rebellions}`, color: '#f45ca8' },
+          st.freedom < 40 ? { badge: '👁️ DISTOPIA VIGIADA', cls: 'alert' } : { badge: '🤖 GESTÃO ALGORÍTMICA', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'EFICIÊNCIA', val: `${Math.round(st.efficiency)}%`, sub: 'infraestrutura IA', cls: 'blue' },
+          { title: 'LIBERDADE', val: `${Math.round(st.freedom)}%`, sub: 'autonomia civil', cls: st.freedom < 45 ? 'red' : 'green' },
+          { title: 'REBELIÕES', val: `${st.rebellions}`, sub: 'protestos no século', cls: 'pink' },
+          { title: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: 'PIB otimizado', cls: 'gold' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `100 anos de IA no Governo: Eficiência ${Math.round(st.efficiency)}% · Liberdade ${Math.round(st.freedom)}%`,
+        subtitle: 'IA NO GOVERNO · 100 ANOS',
+        metricA: st.aiTrust, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'EFICIÊNCIA IA', val: `${Math.round(st.efficiency)}%`, sub: 'gestão pública', color: '#38bdf8' },
+          { lbl: 'LIBERDADE', val: `${Math.round(st.freedom)}%`, sub: 'direitos humanos', color: '#3ddc84' },
+          { lbl: 'REBELIÕES', val: `${st.rebellions}`, sub: 'protestos em 100 anos', color: '#ff5c6c' },
+          { lbl: 'CONFIANÇA', val: `${st.aiTrust}%`, sub: 'aprovação final', color: '#f6c453' }
+        ],
+        notes: `A IA manteve a economia em ${Math.round(sim.economyIndex)}% e enfrentou ${st.rebellions} rebeliões humanas ao longo do século.`,
+        chartLabel: 'Eficiência da IA (%) ao Longo de 100 Anos', chartColor: '#38bdf8', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('IA NO GOVERNO', '#38bdf8')
+  };
+
+  // =========================================================================
+  // 10. CIDADE SEM INTERNET (10 ANOS)
+  // =========================================================================
+  const noInternetScenario = {
+    id: 'no_internet',
+    badge: '📵 CIDADE SEM INTERNET (10 ANOS)',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      hero.isVip = true; hero.vipTag = hero.vipTag || hero.name.toUpperCase();
+      sim.vips = { hero };
+      sim.state = { betsAllowed: false, socialMeetings: 0 };
+      sim.logEvent('📵 APAGÃO DIGITAL: A internet foi desligada por 10 anos! Celulares sem sinal — moradores voltam para a Praça!', 'gold', hero.id, {
+        caption: '📵 10 ANOS SEM INTERNET', captionSub: 'Mais encontros reais, zero apostas online e novo comércio local', captionColor: 'cyan', sfx: 'fanfare'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear) c.age++;
+        c.needs.social = Math.min(100, c.needs.social + 6);
+        c.happiness = Math.min(100, c.happiness + 0.6);
+        c.money = Math.max(0, c.money + (c.employed ? c.salary * 0.35 : 220) - c.salary * 0.25);
+      }
+      st.socialMeetings += Math.round(35 + sim.rng() * 45);
+      sim.newspaperHeadline = `📵 SEM INTERNET: ${sim.marriagesCount} casamentos e ${st.socialMeetings.toLocaleString('pt-BR')} encontros na Praça!`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: sim.avgHappiness, secondary: sim.marriagesCount });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: 'MODO OFFLINE · 10 ANOS',
+        rightTitle: 'VIDA SEM INTERNET',
+        rightRows: [
+          { label: 'encontros presenciais', val: st.socialMeetings.toLocaleString('pt-BR'), color: '#38bdf8' },
+          { label: 'casamentos', val: `${sim.marriagesCount}`, color: '#f45ca8' },
+          { label: 'nascimentos', val: `${sim.birthsCount}`, color: '#3ddc84' },
+          { label: 'felicidade média', val: `${sim.avgHappiness}/100`, color: '#f6c453' },
+          { badge: '📵 ZERO REDES / ZERO BETS', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'ENCONTROS', val: st.socialMeetings.toLocaleString('pt-BR'), sub: 'vida presencial', cls: 'blue' },
+          { title: 'CASAMENTOS', val: `${sim.marriagesCount}`, sub: `${sim.birthsCount} nascimentos`, cls: 'pink' },
+          { title: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'saúde mental', cls: 'green' },
+          { title: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: 'comércio local', cls: 'gold' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `10 anos sem internet: ${sim.marriagesCount} casamentos e felicidade em ${sim.avgHappiness}/100!`,
+        subtitle: 'CIDADE SEM INTERNET (10 ANOS)',
+        metricA: sim.avgHappiness, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'ENCONTROS REAIS', val: st.socialMeetings.toLocaleString('pt-BR'), sub: 'na praça e bairro', color: '#38bdf8' },
+          { lbl: 'CASAMENTOS', val: `${sim.marriagesCount}`, sub: `${sim.birthsCount} filhos`, color: '#f45ca8' },
+          { lbl: 'FELICIDADE', val: `${sim.avgHappiness}/100`, sub: 'sem telas', color: '#3ddc84' },
+          { lbl: 'ECONOMIA', val: `${Math.round(sim.economyIndex)}%`, sub: 'comércio físico', color: '#f6c453' }
+        ],
+        notes: 'Sem internet, moradores passaram muito mais tempo na Praça, aumentando casamentos e laços locais.',
+        chartLabel: 'Evolução da Felicidade Sem Internet', chartColor: '#3ddc84', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SEM INTERNET', '#38bdf8')
+  };
+
+  window.MiniSoc.scenarios = Object.assign(window.MiniSoc.scenarios || {}, {
+    meteor_10y: meteorScenario,
+    pandemic_city: pandemicScenario,
+    water_end: waterEndScenario,
+    secret_prophet: secretProphetScenario,
+    knows_simulation: knowsSimScenario,
+    melting_money: meltingMoneyScenario,
+    pyramid_scheme: pyramidScenario,
+    no_money: noMoneyScenario,
+    ai_government: aiGovScenario,
+    no_internet: noInternetScenario
+  });
+})();

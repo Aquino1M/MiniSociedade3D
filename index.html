@@ -271,33 +271,154 @@
         </div>
       </div>
 
+      <!-- Subcategorias dos Experimentos -->
+      <div class="scenario-cat-tabs" id="scenario-cat-tabs">
+        <button type="button" class="cat-tab active" data-cat="all">⭐ Todos (14)</button>
+        <button type="button" class="cat-tab" data-cat="catastrophe">☄️ Catástrofes & Fim do Mundo (3)</button>
+        <button type="button" class="cat-tab" data-cat="mystery">🔮 1 Pessoa Sabe & Mistérios (3)</button>
+        <button type="button" class="cat-tab" data-cat="economy">💰 Economia & Dinheiro (5)</button>
+        <button type="button" class="cat-tab" data-cat="society">🤖 IA, Sociedade & Livre (3)</button>
+      </div>
+
       <div class="scenario-cards">
-        <div class="sc-card" data-scenario="time_travel">
-          <div class="sc-tag blue">VÍDEO 1 · 10 ANOS (2017–2026)</div>
+        <!-- CATÁSTROFES & FIM DO MUNDO -->
+        <div class="sc-card" data-scenario="meteor_10y" data-cat="catastrophe">
+          <div class="sc-tag red">☄️ FIM DO MUNDO · 10 ANOS DE AVISO</div>
+          <h3>☄️ Meteoro em 10 Anos</h3>
+          <p>Avisei 1.000 pessoas que um meteoro vai cair em 10 anos! Veja quem constrói bunkers subterrâneos, quem gasta tudo em festa e quantos sobrevivem.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="meteor_10y" title="Entrar neste cenário com seu personagem criado e fixado na câmera">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="pandemic_city" data-cat="catastrophe">
+          <div class="sc-tag red">🦠 CATÁSTROFE · 10 ANOS</div>
+          <h3>🦠 Pandemia (Cidade Sem Vacina)</h3>
+          <p>Um surto viral atinge a cidade sem vacina! Veja quarentena, lotação no hospital, impacto econômico e a corrida científica pela cura.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="pandemic_city">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="water_end" data-cat="catastrophe">
+          <div class="sc-tag blue">💧 ESCASSEZ · DATA EXATA</div>
+          <h3>💧 A Água Vai Acabar</h3>
+          <p>A represa da cidade está secando! Acompanhe o racionamento, o preço do galão disparando e moradores se unindo para construir cisternas.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="water_end">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <!-- 1 PESSOA SABE & MISTÉRIOS -->
+        <div class="sc-card" data-scenario="secret_prophet" data-cat="mystery">
+          <div class="sc-tag purple">🔮 1 PESSOA SABE · CÂMERA FIXA</div>
+          <h3>🔮 Só 1 Pessoa Sabe o Futuro</h3>
+          <p><b>Apenas 1 morador</b> sabe que um colapso + enchente vai atingir a cidade em 2031! Ele vai avisar todos (sendo chamado de louco) ou lucrar sozinho?</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="secret_prophet">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="knows_simulation" data-cat="mystery">
+          <div class="sc-tag blue">🧠 MATRIX · CÂMERA FIXA</div>
+          <h3>🧠 Descobriu Que É Uma Simulação</h3>
+          <p>1 morador percebe que vive numa simulação 3D! Acompanhe ele testando glitches, tentando despertar outros cidadãos e desafiando o sistema.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="knows_simulation">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="time_travel" data-cat="mystery">
+          <div class="sc-tag blue">⏳ CLÁSSICO · 10 ANOS (2017–2026)</div>
           <h3>⏳ Voltou 10 Anos no Tempo</h3>
           <p>Mateus (25, garçom, R$ 1.522 e moto) acorda em Jan/2017 lembrando do futuro — enquanto os outros 999 moradores vivem suas vidas e espalham fofocas.</p>
-          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+          </div>
         </div>
 
-        <div class="sc-card" data-scenario="bets">
-          <div class="sc-tag pink">VÍDEO 2 · 10 ANOS + CIDADE GÊMEA</div>
+        <!-- ECONOMIA & DINHEIRO -->
+        <div class="sc-card" data-scenario="melting_money" data-cat="economy">
+          <div class="sc-tag gold">💸 ECONOMIA · -5% POR SEMANA</div>
+          <h3>💸 Dinheiro Derrete -5%/Semana</h3>
+          <p>Todo dinheiro parado derrete 5% por semana! Veja a corrida frenética por imóveis, negócios e consumo para proteger o patrimônio.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="melting_money">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="pyramid_scheme" data-cat="economy">
+          <div class="sc-tag gold">🏛️ GOLPE · R$ 25 MI NA TELA</div>
+          <h3>🏛️ Pirâmide Financeira na Cidade</h3>
+          <p>1 golpista promete +20% ao mês! Veja o esquema viralizar com milhões ilusórios na tela até sobrar R$ 0 no caixa e estourar a revolta.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="pyramid_scheme">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="no_money" data-cat="economy">
+          <div class="sc-tag green">🚫 EXPERIMENTO · R$ 0</div>
+          <h3>🚫 Cidade Sem Dinheiro (10 Anos)</h3>
+          <p>Acabei com o dinheiro por 10 anos! Tudo funciona na base de trocas diretas, ajuda mútua e empatia — ou conflitos por recursos.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="no_money">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="bets" data-cat="economy">
+          <div class="sc-tag pink">🎰 CLÁSSICO · + CIDADE GÊMEA</div>
           <h3>🎰 Liberei as Bets na Cidade</h3>
           <p>Apostas liberadas para 1.000 cidadãos autônomos — com uma <b>Cidade Gêmea</b> sem bets rodando junto. Veja quem vicia, quem se separa e quem vira prefeito.</p>
-          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+          </div>
         </div>
 
-        <div class="sc-card" data-scenario="time_bank">
-          <div class="sc-tag gold">VÍDEO 3 · 100 ANOS (GERAÇÕES)</div>
+        <div class="sc-card" data-scenario="time_bank" data-cat="economy">
+          <div class="sc-tag gold">⌛ CLÁSSICO · 100 ANOS (GERAÇÕES)</div>
           <h3>⌛ Banco do Tempo (Vender Anos)</h3>
           <p>Moradores vão ao Banco do Tempo negociar anos de vida conforme dívidas, filhos e medo de morrer ao longo de 100 anos de leis e protestos.</p>
-          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+          </div>
         </div>
 
-        <div class="sc-card" data-scenario="sandbox">
-          <div class="sc-tag green">MODO LIVRE · VIDA AUTÔNOMA</div>
+        <!-- IA, SOCIEDADE & LIVRE -->
+        <div class="sc-card" data-scenario="ai_government" data-cat="society">
+          <div class="sc-tag blue">🤖 FUTURO · 100 ANOS</div>
+          <h3>🤖 Uma IA Governou a Cidade (100 Anos)</h3>
+          <p>Uma Inteligência Artificial assume a Prefeitura por 1 século! A cidade vira utopia de eficiência ou distopia vigiada com rebeliões?</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="ai_government">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="no_internet" data-cat="society">
+          <div class="sc-tag green">📵 SOCIAL · 10 ANOS OFFLINE</div>
+          <h3>📵 Cidade Sem Internet (10 Anos)</h3>
+          <p>Cortei a internet da cidade inteira por 10 anos! Veja a explosão de encontros presenciais na Praça, casamentos e queda de vícios digitais.</p>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Iniciar Simulação ▶</button>
+            <button type="button" class="sc-custom-hero-btn" data-hero-scenario="no_internet">✍️ Meu Personagem</button>
+          </div>
+        </div>
+
+        <div class="sc-card" data-scenario="sandbox" data-cat="society">
+          <div class="sc-tag green">🌍 MODO LIVRE · VIDA AUTÔNOMA</div>
           <h3>🌍 Mini Cidade Sandbox</h3>
           <p>Observe 1.000 cidadãos acordando, trabalhando, casando, tendo filhos e reagindo aos eventos que você disparar em tempo real.</p>
-          <button class="sc-play-btn">Abrir Sandbox ▶</button>
+          <div class="sc-card-actions">
+            <button type="button" class="sc-play-btn">Abrir Sandbox ▶</button>
+          </div>
         </div>
       </div>
 
@@ -336,6 +457,21 @@
         <!-- COLUNA 1: CONFIGURACAO DO MUNDO E ERA -->
         <div class="creator-panel">
           <div class="cp-title">🌍 1. O Mundo & A Época</div>
+          <label class="field-lbl">🎭 Cenário / Experimento do Mundo (Seu personagem fica FIXO!)
+            <select id="cc-target-scenario">
+              <option value="custom" selected>✨ Mundo Livre / Personalizado</option>
+              <option value="meteor_10y">☄️ Meteoro em 10 Anos (Fim do Mundo)</option>
+              <option value="pandemic_city">🦠 Pandemia Global (Cidade Sem Vacina)</option>
+              <option value="water_end">💧 A Água Vai Acabar (Seca)</option>
+              <option value="secret_prophet">🔮 Só 1 Pessoa Sabe o Futuro (SEU PERSONAGEM!)</option>
+              <option value="knows_simulation">🧠 Descobriu Que É Simulação (SEU PERSONAGEM!)</option>
+              <option value="melting_money">💸 Dinheiro Derrete -5%/Semana</option>
+              <option value="pyramid_scheme">🏛️ Pirâmide Financeira (SEU PERSONAGEM!)</option>
+              <option value="no_money">🚫 Cidade Sem Dinheiro (10 Anos)</option>
+              <option value="ai_government">🤖 Uma IA Governou a Cidade (100 Anos)</option>
+              <option value="no_internet">📵 Cidade Sem Internet (10 Anos)</option>
+            </select>
+          </label>
           <label class="field-lbl">Título da Simulação / Vídeo
             <input id="cc-title" type="text" value="A História de Lucas em Nova Esperança" maxlength="50" />
           </label>
@@ -643,6 +779,7 @@
   <script src="js/sprites.js"></script>
   <script src="js/simulation.js"></script>
   <script src="js/scenarios.js"></script>
+  <script src="js/scenarios_extra.js"></script>
   <script src="js/city3d.js"></script>
   <script src="js/main.js"></script>
 </body>

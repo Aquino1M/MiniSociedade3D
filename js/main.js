@@ -109,7 +109,8 @@
       $('summary-modal').classList.add('hidden'); $('company-modal').classList.add('hidden'); $('events-drawer').classList.add('hidden'); $('hud-twin-indicator').classList.add('hidden');
       if (customConfig) lastCustomConfig = customConfig;
 
-      sim = new CitySimulation(scenarioId, Number(seed) || 2026, { customConfig: scenarioId === 'custom' ? (customConfig || lastCustomConfig) : null });
+      const effCustomCfg = customConfig || (scenarioId === 'custom' ? lastCustomConfig : null);
+      sim = new CitySimulation(scenarioId, Number(seed) || 2026, { customConfig: effCustomCfg });
       $('hud-scenario-badge').textContent = (scenarioId === 'custom' && sim.customConfig && sim.customConfig.title)
         ? sim.customConfig.title.toUpperCase().slice(0, 26)
         : (sim.scenarioDef ? sim.scenarioDef.badge : scenarioId.toUpperCase());
@@ -124,14 +125,15 @@
         renderer3d.resetOverview();
       }
       $('btn-view-mode').textContent = defView === 'iso' ? '📐 Iso' : '🧊 3D';
-      setSpeed(scenarioId === 'time_bank' ? 20 : 5);
+      setSpeed((scenarioId === 'time_bank' || scenarioId === 'ai_government') ? 20 : 5);
 
       const lockBtn = $('btn-lock-hero');
-      const hero = (scenarioId === 'custom' && sim.vips && sim.vips.hero) ? sim.vips.hero : null;
+      const hero = (sim.vips && (sim.vips.hero || sim.vips.mateus)) || null;
+      const shouldAutoLock = !!hero && (!!customConfig || ['custom', 'secret_prophet', 'knows_simulation', 'pyramid_scheme', 'time_travel'].includes(scenarioId));
       if (hero) {
         lockBtn.classList.remove('hidden');
-        lockBtn.classList.add('active');
-        lockBtn.textContent = `📌 ${hero.name.slice(0, 10)}`;
+        lockBtn.classList.toggle('active', shouldAutoLock);
+        lockBtn.textContent = `${shouldAutoLock ? '📌' : '🔓'} ${hero.name.slice(0, 10)}`;
       } else {
         lockBtn.classList.add('hidden');
         lockBtn.classList.remove('active');
@@ -142,8 +144,8 @@
         $('custom-creator-modal').classList.add('hidden');
         paused = false;
         updatePlayBtn();
-        // Ao criar personagem personalizado, trava camera e abre inspetor fixo nele!
-        if (hero && renderer3d) {
+        // Trava camera e abre inspetor fixo no personagem criado ou protagonista principal!
+        if (shouldAutoLock && renderer3d) {
           renderer3d.lockOnCitizen(hero, 26);
           openInspector(hero.id);
         }
@@ -552,6 +554,7 @@
     });
 
     const collectCustomConfig = () => ({
+      targetScenario: $('cc-target-scenario').value || 'custom',
       title: $('cc-title').value || 'Minha Narrativa',
       startYear: Number($('cc-start-year').value) || 2026,
       duration: Number($('cc-duration').value),
@@ -592,6 +595,7 @@
     });
 
           const applyConfigToForm = (cfg) => {
+            $('cc-target-scenario').value = cfg.targetScenario || 'custom';
             $('cc-title').value = cfg.title || '';
             $('cc-start-year').value = cfg.startYear || 2026;
             $('cc-duration').value = String(cfg.duration ?? 10);
@@ -710,14 +714,24 @@
       reader.readAsText(file);
     });
 
-    const openCreator = () => {
-      logEvent('INFO', 'Abrindo criador de narrativa personalizada');
+    const openCreator = (targetScenario = null) => {
+      logEvent('INFO', 'Abrindo criador de narrativa personalizada', { targetScenario });
       paused = true; updatePlayBtn();
+      if (typeof targetScenario === 'string' && targetScenario) {
+        $('cc-target-scenario').value = targetScenario;
+      }
       $('scenario-modal').classList.add('hidden');
       $('custom-creator-modal').classList.remove('hidden');
     };
-    $('btn-open-custom-creator').addEventListener('click', openCreator);
-    $('btn-custom-open-hud').addEventListener('click', openCreator);
+    $('btn-open-custom-creator').addEventListener('click', () => openCreator('custom'));
+    $('btn-custom-open-hud').addEventListener('click', () => openCreator());
+    document.querySelectorAll('.sc-custom-hero-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.playClick();
+        openCreator(btn.dataset.heroScenario || 'custom');
+      });
+    });
     $('btn-close-creator').addEventListener('click', () => {
       $('custom-creator-modal').classList.add('hidden');
       $('scenario-modal').classList.remove('hidden');
@@ -727,8 +741,9 @@
       logEvent('INFO', 'Botao Iniciar Minha Narrativa clicado');
       const cfg = collectCustomConfig();
       const seed = Number($('input-seed').value) || 2026;
+      const targetSc = cfg.targetScenario || 'custom';
       audio.playFanfare();
-      startScenario('custom', seed, true, cfg);
+      startScenario(targetSc, seed, true, cfg);
     });
   }
 
@@ -786,7 +801,19 @@
   }
 
   function bindUI() {
-    document.querySelectorAll('.sc-card').forEach(card => card.addEventListener('click', () => {
+    document.querySelectorAll('.cat-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const cat = tab.dataset.cat || 'all';
+        document.querySelectorAll('.cat-tab').forEach(t => t.classList.toggle('active', t === tab));
+        document.querySelectorAll('.sc-card').forEach(card => {
+          card.classList.toggle('hidden', cat !== 'all' && card.dataset.cat !== cat);
+        });
+        audio.playClick();
+      });
+    });
+
+    document.querySelectorAll('.sc-card').forEach(card => card.addEventListener('click', (e) => {
+      if (e.target.closest('.sc-custom-hero-btn')) return;
       logEvent('INFO', `Cartao de cenario clicado: ${card.dataset.scenario}`);
       audio.playClick();
       startScenario(card.dataset.scenario, Number($('input-seed').value) || 2026, true);
@@ -800,7 +827,7 @@
     $('btn-auto-cam').addEventListener('click', () => { if (!renderer3d) return; renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); audio.playClick(); });
     $('btn-lock-hero').addEventListener('click', () => {
       const s = getActiveSim();
-      const hero = s && s.vips && s.vips.hero;
+      const hero = s && s.vips && (s.vips.hero || s.vips.mateus);
       if (!hero || !renderer3d) return;
       if (renderer3d.lockFollow && renderer3d.followCitizenId === hero.id) {
         renderer3d.lockFollow = false;
