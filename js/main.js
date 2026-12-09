@@ -1071,7 +1071,18 @@
     $('btn-toggle-chronicle').addEventListener('click', () => { const ch = $('hud-chronicle'); ch.classList.toggle('collapsed'); $('btn-toggle-chronicle').textContent = ch.classList.contains('collapsed') ? '+' : '–'; });
     $('phone-popup').addEventListener('click', () => $('phone-popup').classList.add('hidden'));
 
+    // Bloqueia atalhos de salvar/copiar fonte (Ctrl+S, Cmd+S, Ctrl+U) e menu de contexto fora de inputs
+    document.addEventListener('contextmenu', e => {
+      if (!(e.target instanceof Element && e.target.closest('input, textarea'))) e.preventDefault();
+    });
+
     window.addEventListener('keydown', e => {
+      const k = (e.key || '').toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'u' || e.code === 'KeyS' || e.code === 'KeyU')) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === 'Escape') {
         $('company-modal').classList.add('hidden');
         $('summary-modal').classList.add('hidden');
@@ -1091,7 +1102,7 @@
       else if (e.code === 'KeyM' && renderer3d) cycleHeat();
       else if (e.code === 'KeyP') captureScreenshotPNG();
       else if (e.code === 'Digit9') toggleAspect();
-    });
+    }, { capture: true });
   }
 
   function loop(now) {
