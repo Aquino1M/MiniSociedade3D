@@ -176,9 +176,20 @@
       if (m === 30) {
         if (st.talkative > 38) {
           st.postedVideo = true; st.predictionsValidPct = Math.max(35, st.predictionsValidPct - 7);
-          for (let i = 5; i < 245; i++) sim.citizens[i].knowsRumor = true;
-          sim.logEvent('📹 Mateus grava vídeo: "Em março um vírus vai parar o mundo!" 240 vizinhos assistem — quase todos riem.', 'gold', mateus.id, {
-            caption: 'GRAVOU VÍDEO DA PANDEMIA', captionSub: '240 vizinhos assistem — a maioria ri', captionColor: 'gold', sfx: 'phone',
+          let initBelievers = 0;
+          for (let i = 5; i < 245 && i < sim.citizens.length; i++) {
+            const cz = sim.citizens[i];
+            if (cz.traits.caution > 78 && cz.traits.empathy > 60 && initBelievers < 12) {
+              cz.knowsRumor = true; cz.rumorStance = 'believer'; initBelievers++;
+            } else if (cz.traits.empathy < 35 && cz.traits.charisma > 55) {
+              cz.knowsRumor = false; cz.rumorStance = 'disinformer';
+            } else {
+              cz.knowsRumor = false; cz.rumorStance = 'doubter';
+            }
+          }
+          st.believers = initBelievers;
+          sim.logEvent(`📹 Mateus grava vídeo: "Em março um vírus vai parar o mundo!" 240 vizinhos assistem — quase todos duvidam e caçoam (só ${initBelievers} acreditaram).`, 'gold', mateus.id, {
+            caption: 'GRAVOU VÍDEO DA PANDEMIA', captionSub: `240 assistiram · maioria riu (só ${initBelievers} acreditaram)`, captionColor: 'gold', sfx: 'phone',
             phone: { header: '▶ VÍDEOS', headerClass: 'red', big: '🔴 REC 00:15', sub: '"Em março um vírus vai parar o mundo. Comprem álcool em gel!"', btn: 'POSTADO' }
           });
         } else if (mateus.traits.empathy > 75) {

@@ -526,7 +526,7 @@
           initialGoalDebt: debt,
           aiStartup: null,
 
-          married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, knowsRumor: false,
+          married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, knowsRumor: false, rumorStance: 'none', lastRumorDay: -20,
           needs: {
             hunger: Math.round(15 + rng() * 35),
             energy: Math.round(65 + rng() * 30),
@@ -826,10 +826,21 @@
         return;
       }
 
-      // Reacoes autonomas realistas aos cenarios ativos
-      if ((this.scenarioId === 'water_end' || this.scenarioId === 'one_knows_water') && this.state.waterPct < 70 && this.rng() < 0.25) {
+      // Espalhadores de mentiras / fake news circulam na Praca e Mercado sabotando alertas
+      if (c.rumorStance === 'disinformer' && this.rng() < 0.24) {
         c.goalState = 'social';
-        c.activity = c.knowsRumor ? '🛠️ Mobilizando cisternas na Praça' : '💧 Buscando galão de água no Mercadinho';
+        const lies = ['📢 Espalhando que o alerta é mentira', '🤡 Chamando previsão de Fake News', '🗣️ Rindo do alerta na Praça', '🎙️ Dizendo que está tudo normal'];
+        c.activity = lies[Math.floor(this.rng() * lies.length)];
+        const spot = this.rng() < 0.65 ? PLACES.plaza : PLACES.market;
+        c.targetX = spot.x + (this.rng() * 8 - 4);
+        c.targetZ = spot.z + (this.rng() * 6 - 3);
+        return;
+      }
+
+      // Reacoes autonomas realistas aos cenarios ativos
+      if ((this.scenarioId === 'water_end' || this.scenarioId === 'one_knows_water') && this.state.waterPct < 55 && this.rng() < 0.24) {
+        c.goalState = 'social';
+        c.activity = c.knowsRumor ? '🛠️ Mobilizando cisternas na Praça' : (c.rumorStance === 'doubter' ? '🤨 Duvidando da falta de água' : '💧 Buscando galão de água no Mercadinho');
         c.targetX = (c.knowsRumor ? PLACES.plaza.x : PLACES.market.x) + (this.rng() * 6 - 3);
         c.targetZ = (c.knowsRumor ? PLACES.plaza.z : PLACES.market.z + 5.2) + (this.rng() * 4 - 2);
         return;
@@ -1095,16 +1106,8 @@
       a.needs.social = Math.min(100, a.needs.social + 18);
       b.needs.social = Math.min(100, b.needs.social + 18);
 
-      if (a.knowsRumor && !b.knowsRumor) {
-        b.knowsRumor = true;
-        const rumorMsg = this.scenarioId === 'knows_simulation' ? `👁️ Ouvindo sobre glitches de ${a.name}`
-          : (this.scenarioId === 'one_knows_meteor' ? `☄️ Ouvindo alerta do meteoro de ${a.name}`
-            : (this.scenarioId === 'one_knows_water' ? `💧 Ouvindo alerta da seca de ${a.name}`
-              : `🗣️ Ouvindo novidade de ${a.name}`));
-        b.activity = rumorMsg; this.setBubble(b, 'question', 3);
-      } else if (b.knowsRumor && !a.knowsRumor) {
-        a.knowsRumor = true; a.activity = `🗣️ Ouvindo novidade de ${b.name}`; this.setBubble(a, 'question', 3);
-      } else {
+      const handledRumor = this._handleRumorConversation(a, b);
+      if (!handledRumor) {
         a.activity = `💬 Conversando com ${b.name}`; b.activity = `💬 Conversando com ${a.name}`; this.setBubble(a, 'chat', 2.8);
       }
 
@@ -1269,7 +1272,7 @@
               alive: true, name: bName, fullName: `${bName} ${c.fullName.split(' ')[1] || 'Silva'}`,
               isFemale: bFem, age: 0, job: 'Criança', employed: false, salary: 0, money: 0, investments: 0, propertiesOwned: 0, debt: 0, loanSharkDebt: 0,
               married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, houseLost: false, evicted: false,
-              aiStartup: null, traditionalCompany: null, goalProfile: null, lifeGoalText: '', betAddicted: false,
+              aiStartup: null, traditionalCompany: null, goalProfile: null, lifeGoalText: '', betAddicted: false, knowsRumor: false, rumorStance: 'none', lastRumorDay: -20,
               socialClass: c.socialClass, homeX: c.homeX, homeZ: c.homeZ, x: c.homeX, z: c.homeZ,
               archId: 48 + Math.floor(this.rng() * 6), history: [`${this.getFullDateStr()}: Nasceu na família de ${c.name}`]
             });
@@ -1280,6 +1283,11 @@
         if (c.goalProfile && (c.isVip || (i % 4 === this.month % 4))) {
           this._applyGoalMonthlyAI(c, isNewYear);
         }
+      }
+
+      // Dinamica mensal de ceticismo vs desinformacao nos cenarios de segredo/alerta
+      if (this.state && this.state.disinfoEnabled) {
+        this._stepDisinfoMonthly();
       }
 
       // Enchente continua causando danos enquanto agua invade a cidade
@@ -1476,8 +1484,8 @@
       if (ev.completed && !prevCompleted) {
         c.happiness = Math.min(100, c.happiness + 18);
         c.celebrateTimer = 4.5;
-        this.setBubble(c, 'trophy', 7);
-        this.spawnFloatText(c.x, c.z, '🏆 OBJETIVO CONCLUÍDO!', '#ffe14d');
+        this.setBubble(c, 'trophy', 5);
+        if (c.isVip) this.spawnFloatText(c.x, c.z, '🏆 OBJETIVO CONCLUÍDO!', '#ffe14d');
         this.addCitizenHistory(c, `🏆 Concluiu objetivo de vida: "${gp.rawText}"`);
         if (c.isVip) {
           this.logEvent(`🏆 ${c.fullName} CONCLUIU seu objetivo de vida: "${gp.rawText}"!`, 'gold', c.id, {
@@ -2178,6 +2186,193 @@
         });
       }
       this._updateGeneralStats();
+    }
+
+    seedDisinformers(count = 20) {
+      if (!this.state) this.state = {};
+      this.state.disinfoEnabled = true;
+      for (const c of this.citizens) {
+        if (!c.alive) continue;
+        if (c.knowsRumor) c.rumorStance = 'believer';
+        else c.rumorStance = 'none';
+      }
+      const candidates = this.citizens
+        .filter(c => c.alive && !c.isVip && !c.knowsRumor && c.age >= 18)
+        .sort((a, b) => ((b.traits.charisma + b.traits.greed - b.traits.empathy) - (a.traits.charisma + a.traits.greed - a.traits.empathy)));
+      let seeded = 0;
+      const leaders = [];
+      for (const c of candidates) {
+        if (seeded >= count) break;
+        c.rumorStance = 'disinformer';
+        c.knowsRumor = false;
+        this.addCitizenHistory(c, '🤡 Passou a espalhar que o alerta na cidade é mentira / fake news');
+        if (leaders.length < 3) leaders.push(c.fullName);
+        seeded++;
+      }
+      this.state.disinfoLeaders = leaders;
+      return seeded;
+    }
+
+    getBeliefStats() {
+      let believers = 0, doubters = 0, disinformers = 0, undecided = 0;
+      for (const c of this.citizens) {
+        if (!c.alive) continue;
+        if (c.knowsRumor || c.rumorStance === 'believer') believers++;
+        else if (c.rumorStance === 'disinformer') disinformers++;
+        else if (c.rumorStance === 'doubter') doubters++;
+        else undecided++;
+      }
+      return { believers, doubters, disinformers, undecided };
+    }
+
+    _getRumorEvidenceLevel() {
+      const st = this.state || {};
+      if (this.scenarioId === 'one_knows_water' || this.scenarioId === 'water_end') {
+        const w = st.waterPct ?? 100;
+        if (w >= 75) return 0.03;
+        if (w >= 55) return 0.12;
+        if (w >= 30) return 0.48;
+        return 0.90;
+      }
+      if (this.scenarioId === 'secret_prophet') {
+        if (st.crisisHit) return 0.96;
+        return this.year >= 2030 ? 0.14 : 0.03;
+      }
+      if (this.scenarioId === 'one_knows_meteor') {
+        const m = st.monthsLeft ?? 120;
+        if (m <= 0) return 0.98;
+        if (m <= 12) return 0.85;
+        if (m <= 36) return 0.30;
+        return 0.03;
+      }
+      if (this.scenarioId === 'knows_simulation') {
+        return Math.min(0.85, Math.max(0.03, ((st.awarenessPct || 0) / 140) + ((st.glitchesFound || 0) * 0.006)));
+      }
+      if (this.scenarioId === 'one_knows_cure') {
+        return Math.min(0.85, ((st.deaths || 0) / 45) + ((st.cured || 0) / 350));
+      }
+      if (this.scenarioId === 'time_travel') {
+        return (this.activeEvents.pandemia > 0 || st.viralFame) ? 0.32 : 0.03;
+      }
+      return 0.10;
+    }
+
+    _handleRumorConversation(a, b) {
+      const talkRumorA = a.knowsRumor || a.rumorStance === 'disinformer';
+      const talkRumorB = b.knowsRumor || b.rumorStance === 'disinformer';
+      if (!talkRumorA && !talkRumorB) return false;
+      if (this.totalDays - (a.lastRumorDay || -20) < 10 || this.totalDays - (b.lastRumorDay || -20) < 10) return false;
+      if (this.rng() > 0.36) return false;
+
+      a.lastRumorDay = this.totalDays;
+      b.lastRumorDay = this.totalDays;
+      const ev = this._getRumorEvidenceLevel();
+
+      // 1. Mentiroso / Fake News tenta convencer o outro de que e golpe/loucura
+      const tryDisinfo = (liar, target) => {
+        if (target.isVip || target.rumorStance === 'disinformer') return false;
+        if (target.rumorStance === 'none') {
+          if (this.rng() < Math.min(0.78, 0.45 + liar.traits.charisma / 260)) {
+            target.rumorStance = 'doubter';
+            target.knowsRumor = false;
+            target.activity = `🤡 Acredita na mentira de ${liar.name}`;
+            this.setBubble(target, 'warn', 3.5);
+            if (target.traits.empathy < 32 && target.traits.greed > 65 && this.rng() < 0.14) {
+              target.rumorStance = 'disinformer';
+              this.addCitizenHistory(target, `🤡 Passou a espalhar mentiras após ouvir ${liar.name}`);
+            }
+            return true;
+          }
+        } else if ((target.knowsRumor || target.rumorStance === 'believer') && ev < 0.45) {
+          if (this.rng() < 0.25 * (1 - ev)) {
+            target.knowsRumor = false;
+            target.rumorStance = 'doubter';
+            target.activity = `🤨 Voltou a duvidar após papo com ${liar.name}`;
+            this.setBubble(target, 'question', 3.5);
+            this.addCitizenHistory(target, `🤨 Desistiu de acreditar após fake news de ${liar.name}`);
+            return true;
+          }
+        }
+        return false;
+      };
+
+      if (a.rumorStance === 'disinformer' && b.rumorStance !== 'disinformer') {
+        if (tryDisinfo(a, b)) return true;
+      }
+      if (b.rumorStance === 'disinformer' && a.rumorStance !== 'disinformer') {
+        if (tryDisinfo(b, a)) return true;
+      }
+
+      // 2. Crente tenta convencer morador comum ou cetico
+      const tryConvince = (speaker, listener) => {
+        if (listener.knowsRumor || listener.rumorStance === 'disinformer') return false;
+        let chance = 0.018 + ev * 0.30 + (speaker.isVip ? 0.035 : 0) + speaker.traits.charisma / 1400;
+        if (listener.traits.caution > 62) chance += 0.025;
+        if (listener.rumorStance === 'doubter') chance *= 0.24; // ja foi vacinado pela duvida/mentira!
+        chance = Math.max(0.005, Math.min(0.65, chance));
+
+        if (this.rng() < chance) {
+          listener.knowsRumor = true;
+          listener.rumorStance = 'believer';
+          const rumorMsg = this.scenarioId === 'knows_simulation' ? `👁️ Despertou ouvindo ${speaker.name}`
+            : (this.scenarioId === 'one_knows_meteor' ? `☄️ Passou a acreditar no meteoro (${speaker.name})`
+              : (this.scenarioId === 'one_knows_water' ? `💧 Acreditou na seca (${speaker.name})`
+                : `🗣️ Passou a acreditar em ${speaker.name}`));
+          listener.activity = rumorMsg;
+          this.setBubble(listener, 'question', 3.2);
+          return true;
+        } else {
+          // Maioria nao acredita de primeira e vira cetico (ou espalhador de fake news!)
+          if (listener.rumorStance === 'none' && this.rng() < 0.68) {
+            listener.rumorStance = (listener.traits.empathy < 28 && listener.traits.greed > 68 && this.rng() < 0.15) ? 'disinformer' : 'doubter';
+          }
+          listener.activity = listener.rumorStance === 'disinformer'
+            ? `🤡 Chamou ${speaker.name} de mentiroso`
+            : `🤨 Duvidou da história de ${speaker.name}`;
+          speaker.activity = `😔 Ninguém deu ouvidos para ${speaker.name}`;
+          this.setBubble(listener, 'warn', 2.8);
+          return true;
+        }
+      };
+
+      if (a.knowsRumor && !b.knowsRumor) return tryConvince(a, b);
+      if (b.knowsRumor && !a.knowsRumor) return tryConvince(b, a);
+      return false;
+    }
+
+    _stepDisinfoMonthly() {
+      const ev = this._getRumorEvidenceLevel();
+      const disinformers = this.citizens.filter(c => c.alive && c.rumorStance === 'disinformer');
+      // Enquanto ha pouca prova, mentirosos convencem moradores e fazem gente voltar atras
+      if (disinformers.length > 0 && ev < 0.55) {
+        const saboBudget = Math.min(18, Math.max(3, Math.round(disinformers.length * 0.45 * (1 - ev))));
+        let sabo = 0;
+        for (const c of this.citizens) {
+          if (sabo >= saboBudget) break;
+          if (!c.alive || c.isVip) continue;
+          if (c.rumorStance === 'none' && this.rng() < 0.04) {
+            c.rumorStance = 'doubter';
+            sabo++;
+          } else if (c.knowsRumor && c.traits.caution < 72 && this.rng() < 0.07 * (1 - ev)) {
+            c.knowsRumor = false;
+            c.rumorStance = 'doubter';
+            sabo++;
+          }
+        }
+      }
+      // Quando a prova concreta explode (ex: seca <30%, meteoro visivel, crise de 2031), parte acorda!
+      if (ev >= 0.72) {
+        let woke = 0;
+        for (const c of this.citizens) {
+          if (woke >= 25) break;
+          if (!c.alive || c.knowsRumor) continue;
+          if (c.rumorStance === 'disinformer' && this.rng() < 0.12) {
+            c.rumorStance = 'doubter';
+          } else if (c.rumorStance !== 'disinformer' && this.rng() < 0.08) {
+            c.knowsRumor = true; c.rumorStance = 'believer'; woke++;
+          }
+        }
+      }
     }
 
     static runMonteCarlo10(scenarioId, baseSeed, customConfig = null) {

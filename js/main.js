@@ -412,6 +412,9 @@
     if (c.children > 0) rels.push(`<span class="rel-chip">👶 ${c.children} filho(s)</span>`);
     if (c.propertiesOwned > 0) rels.push(`<span class="rel-chip">🏢 ${c.propertiesOwned} imóvel(is)</span>`);
     if (c.friends.length > 0) rels.push(`<span class="rel-chip">👥 ${c.friends.length} amigos</span>`);
+    if (c.rumorStance === 'believer') rels.push(`<span class="rel-chip" style="border-color:#3ddc84;color:#4ade80">✅ Acredita no alerta</span>`);
+    else if (c.rumorStance === 'doubter') rels.push(`<span class="rel-chip" style="border-color:#f6c453;color:#f6c453">🤨 Duvida (Cético)</span>`);
+    else if (c.rumorStance === 'disinformer') rels.push(`<span class="rel-chip" style="border-color:#ff5c6c;color:#ff5c6c">🤡 Espalha mentiras</span>`);
     $('insp-relations').innerHTML = rels.join('');
     $('insp-relations').querySelectorAll('[data-jump]').forEach(el => {
       el.addEventListener('click', () => {

@@ -397,9 +397,10 @@
     init(sim, opts) {
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
-      Object.assign(hero, { isVip: true, vipTag: `🔮 ${hero.name.toUpperCase()}`, vipColor: '#a78bfa', knowsRumor: true });
+      Object.assign(hero, { isVip: true, vipTag: `🔮 ${hero.name.toUpperCase()}`, vipColor: '#a78bfa', knowsRumor: true, rumorStance: 'believer' });
       sim.vips = { hero };
-      sim.state = { believers: 1, skeptics: 999, crisisHit: false, warningCount: 0, heroStrategy: 'alertar' };
+      sim.state = { believers: 1, skeptics: 999, doubters: 0, disinformers: 0, crisisHit: false, warningCount: 0, heroStrategy: 'alertar' };
+      sim.state.disinformers = sim.seedDisinformers(24);
       sim.addCitizenHistory(hero, 'Recebeu visão secreta: grande crise + enchente em 2031!');
       sim.logEvent(`🔮 SEGREDO: APENAS ${hero.fullName} sabe que um colapso + mega-enchente atingirá a cidade em 2031! O que ele(a) vai fazer?`, 'gold', hero.id, {
         caption: '🔮 SÓ 1 PESSOA SABE!',
@@ -419,19 +420,21 @@
       // Protagonista age conforme sua personalidade!
       if (altruistic && !st.crisisHit) {
         st.warningCount++;
-        const gained = Math.round(3 + (hero.traits.charisma / 16) * (0.5 + sim.rng()));
+        const gainCap = Math.max(1, Math.round(1 + (hero.traits.charisma / 45) * sim.rng()));
         let added = 0;
         for (const c of sim.citizens) {
-          if (!c.alive || c.knowsRumor) continue;
-          if (sim.rng() < 0.04) {
-            c.knowsRumor = true;
-            c.money += 800; // se prepara guardando reserva
+          if (!c.alive || c.knowsRumor || c.rumorStance === 'disinformer') continue;
+          const chance = c.rumorStance === 'doubter' ? 0.004 : 0.015;
+          if (sim.rng() < chance) {
+            c.knowsRumor = true; c.rumorStance = 'believer';
+            c.money += 600;
             added++;
-            if (added >= gained) break;
+            if (added >= gainCap) break;
           }
         }
         if (st.warningCount === 6) {
-          sim.logEvent(`🗣️ ${hero.fullName} tenta alertar a Praça sobre 2031 — maioria chama de louco, mas ${st.believers} já acreditam!`, 'info', hero.id);
+          const stats0 = sim.getBeliefStats();
+          sim.logEvent(`🗣️ ${hero.fullName} alerta a Praça sobre 2031 — ${stats0.disinformers} espalham que é mentira e ${stats0.doubters} duvidam! (só ${stats0.believers} acreditam)`, 'info', hero.id);
         }
       } else if (!st.crisisHit) {
         // Lucra apostando na queda futura e comprando ativos baratos
@@ -439,13 +442,15 @@
         hero.money = Math.round(hero.money * 0.55);
       }
 
-      let bel = 0;
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
-        if (c.knowsRumor) bel++;
       }
-      st.believers = bel; st.skeptics = Math.max(0, sim.aliveCount - bel);
+      const bStats = sim.getBeliefStats();
+      st.believers = bStats.believers;
+      st.doubters = bStats.doubters;
+      st.disinformers = bStats.disinformers;
+      st.skeptics = Math.max(0, sim.aliveCount - st.believers);
 
       // ANO 2031: O EVENTO PREVISTO ACONTECE!
       if (sim.year === 2031 && sim.month === 0 && !st.crisisHit) {
@@ -480,7 +485,8 @@
         rightRows: [
           { label: 'estratégia IA', val: st.heroStrategy.slice(0, 22), color: '#a78bfa' },
           { label: 'acreditam nele(a)', val: `${st.believers} moradores`, color: '#3ddc84' },
-          { label: 'chamam de louco', val: `${st.skeptics}`, color: '#ff5c6c' },
+          { label: 'duvidam / céticos', val: `${st.doubters}`, color: '#f6c453' },
+          { label: 'espalham mentiras', val: `${st.disinformers}`, color: '#ff5c6c' },
           { label: 'patrimônio herói', val: fmt(hero.money + hero.investments), color: '#f6c453' },
           st.crisisHit ? { badge: '⚡ PREVISÃO DE 2031 CONFIRMADA!', cls: 'gold' } : { badge: '🔮 COLAPSO MARCADO PARA 2031', cls: 'law' }
         ],
@@ -523,9 +529,10 @@
     init(sim, opts) {
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
-      Object.assign(hero, { isVip: true, vipTag: `🧠 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true });
+      Object.assign(hero, { isVip: true, vipTag: `🧠 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true, rumorStance: 'believer' });
       sim.vips = { hero };
-      sim.state = { awarenessPct: 12, awakened: 1, glitchesFound: 1 };
+      sim.state = { awarenessPct: 10, awakened: 1, glitchesFound: 1, doubters: 0, disinformers: 0 };
+      sim.state.disinformers = sim.seedDisinformers(22);
       sim.addCitizenHistory(hero, 'Percebeu padrões repetitivos na cidade: "Estamos numa simulação 3D!"');
       sim.logEvent(`🧠 ${hero.fullName} notou bugs na realidade e começou a desconfiar que a cidade é uma SIMULAÇÃO!`, 'gold', hero.id, {
         caption: '🧠 É UMA SIMULAÇÃO?!',
@@ -538,22 +545,28 @@
       const st = sim.state;
       const { hero } = sim.vips;
       if (isNewYear) hero.age++;
-      st.awarenessPct = Math.min(100, st.awarenessPct + 2.2);
-      if (sim.rng() < 0.25) {
+      st.awarenessPct = Math.min(100, st.awarenessPct + 1.45);
+      if (sim.rng() < 0.22) {
         st.glitchesFound++;
         sim.spawnFloatText(hero.x, hero.z, 'GLITCH DETECTADO!', '#38bdf8');
       }
-      let aw = 0;
+      let awTry = 0;
+      const awCap = st.awarenessPct > 70 ? 6 : 2;
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
-        if (c.knowsRumor) aw++;
-        else if (st.awarenessPct > 30 && sim.rng() < 0.008 * (hero.traits.charisma / 60)) {
-          c.knowsRumor = true; aw++;
-          sim.setBubble(c, 'question', 4);
+        if (!c.knowsRumor && c.rumorStance !== 'disinformer' && st.awarenessPct > 35 && awTry < awCap) {
+          const p = (c.rumorStance === 'doubter' ? 0.0008 : 0.0028) * (hero.traits.charisma / 60);
+          if (sim.rng() < p) {
+            c.knowsRumor = true; c.rumorStance = 'believer'; awTry++;
+            sim.setBubble(c, 'question', 4);
+          }
         }
       }
-      st.awakened = aw;
+      const bStats = sim.getBeliefStats();
+      st.awakened = bStats.believers;
+      st.doubters = bStats.doubters;
+      st.disinformers = bStats.disinformers;
       if (st.awarenessPct >= 100 && !st.announced) {
         st.announced = true;
         sim.activeEvents.protesto = 4;
@@ -574,6 +587,7 @@
         rightRows: [
           { label: 'consciência', val: `${Math.round(st.awarenessPct)}%`, color: '#38bdf8' },
           { label: 'moradores despertos', val: `${st.awakened} / 1.000`, color: '#f6c453' },
+          { label: 'duvidam / negam', val: `${st.doubters} (${st.disinformers} fake)`, color: '#ff5c6c' },
           { label: 'glitches provados', val: `${st.glitchesFound}`, color: '#f45ca8' },
           st.awakened > 100 ? { badge: '👁️ REBELIÃO NA MATRIX!', cls: 'gold' } : { badge: '🔍 INVESTIGANDO PADRÕES', cls: 'law' }
         ],
@@ -1021,9 +1035,10 @@
     init(sim, opts) {
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
-      Object.assign(hero, { isVip: true, vipTag: `☄️ ${hero.name.toUpperCase()}`, vipColor: '#ff5c6c', knowsRumor: true });
+      Object.assign(hero, { isVip: true, vipTag: `☄️ ${hero.name.toUpperCase()}`, vipColor: '#ff5c6c', knowsRumor: true, rumorStance: 'believer' });
       sim.vips = { hero };
-      sim.state = { monthsLeft: 120, believers: 1, bunkersBuilt: 0, bunkerCapacity: 12, impacted: false, survivors: 1000 };
+      sim.state = { monthsLeft: 120, believers: 1, doubters: 0, disinformers: 0, bunkersBuilt: 0, bunkerCapacity: 12, impacted: false, survivors: 1000 };
+      sim.state.disinformers = sim.seedDisinformers(24);
       sim.addCitizenHistory(hero, 'Descobriu arquivo secreto: meteoro cairá em 2036!');
       sim.logEvent(`☄️ SEGREDO: APENAS ${hero.fullName} descobriu que um meteoro atingirá a cidade em 2036! Vão acreditar antes do impacto?`, 'bad', hero.id, {
         caption: '☄️ SÓ 1 PESSOA SABE DO METEORO!', captionSub: `${hero.fullName} tenta alertar ou construir abrigo secreto`, captionColor: 'red', sfx: 'alert'
@@ -1037,20 +1052,25 @@
       st.monthsLeft = Math.max(0, 120 - Math.floor(sim.totalDays / 30));
       const warnOthers = hero.traits.empathy >= hero.traits.greed - 15;
       if (warnOthers && !st.impacted) {
-        const gain = Math.round(2 + (hero.traits.charisma / 18) * sim.rng());
+        const skyVisible = st.monthsLeft <= 30;
+        const gain = skyVisible ? Math.round(4 + (hero.traits.charisma / 16)) : Math.max(1, Math.round(1 + (hero.traits.charisma / 55) * sim.rng()));
         let added = 0;
         for (const c of sim.citizens) {
-          if (!c.alive || c.knowsRumor) continue;
-          if (sim.rng() < 0.03) {
-            c.knowsRumor = true;
-            if (c.money > 18000 && sim.rng() < 0.15) { c.money -= 15000; st.bunkersBuilt++; st.bunkerCapacity += 14; c.propertiesOwned++; }
+          if (!c.alive || c.knowsRumor || c.rumorStance === 'disinformer') continue;
+          const p = skyVisible ? 0.035 : (c.rumorStance === 'doubter' ? 0.003 : 0.012);
+          if (sim.rng() < p) {
+            c.knowsRumor = true; c.rumorStance = 'believer';
+            if (c.money > 22000 && sim.rng() < (skyVisible ? 0.18 : 0.05)) { c.money -= 16000; st.bunkersBuilt++; st.bunkerCapacity += 12; c.propertiesOwned++; }
             added++; if (added >= gain) break;
           }
         }
       } else if (hero.money > 25000 && sim.rng() < 0.15) {
         hero.money -= 20000; st.bunkersBuilt++; st.bunkerCapacity += 8; hero.propertiesOwned++;
       }
-      st.believers = sim.citizens.filter(c => c.alive && c.knowsRumor).length;
+      const mStats = sim.getBeliefStats();
+      st.believers = mStats.believers;
+      st.doubters = mStats.doubters;
+      st.disinformers = mStats.disinformers;
       for (const c of sim.citizens) if (c.alive && isNewYear && c !== hero) c.age++;
       if (st.monthsLeft === 0 && !st.impacted) {
         st.impacted = true;
@@ -1074,6 +1094,7 @@
         rightTitle: '1 PESSOA SABE (METEORO)',
         rightRows: [
           { label: 'acreditam nele(a)', val: `${st.believers} / 1.000`, color: '#38bdf8' },
+          { label: 'duvidam / fake news', val: `${st.doubters} (${st.disinformers} mentem)`, color: '#ff5c6c' },
           { label: 'bunkers secretos', val: `${st.bunkersBuilt} (${st.bunkerCapacity} vagas)`, color: '#3ddc84' },
           { label: 'vivos', val: `${sim.aliveCount}`, color: '#f6c453' },
           st.impacted ? { badge: `💥 IMPACTO OCORREU (${st.survivors} SALVOS)`, cls: 'alert' } : { badge: '☄️ METEORO EM ROTA SECRETA', cls: 'gold' }
@@ -1116,11 +1137,12 @@
     init(sim, opts) {
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
-      Object.assign(hero, { isVip: true, vipTag: `💊 ${hero.name.toUpperCase()}`, vipColor: '#3ddc84', knowsRumor: true });
+      Object.assign(hero, { isVip: true, vipTag: `💊 ${hero.name.toUpperCase()}`, vipColor: '#3ddc84', knowsRumor: true, rumorStance: 'believer' });
       sim.vips = { hero };
       sim.activeEvents.pandemia = 20;
       for (let i = 1; i <= 25; i++) sim.citizens[i].needs.health = 34;
-      sim.state = { cured: 0, deaths: 0, infected: 25, cureMode: 'gratis', dosePrice: 0 };
+      sim.state = { cured: 0, deaths: 0, infected: 25, cureMode: 'gratis', dosePrice: 0, skeptics: 0, disinformers: 0 };
+      sim.state.disinformers = sim.seedDisinformers(18);
       sim.logEvent(`💊 DILEMA NA PANDEMIA: APENAS ${hero.fullName} descobriu a fórmula da cura! Vai doar de graça ou vender caro?`, 'gold', hero.id, {
         caption: '💊 SÓ 1 PESSOA TEM A CURA!', captionSub: `${hero.fullName} decide entre salvar todos ou lucrar milhões`, captionColor: 'green', sfx: 'fanfare'
       });
@@ -1140,16 +1162,20 @@
         if (isNewYear && c !== hero) c.age++;
         if (c.needs.health < 45) {
           inf++;
-          if (altruistic && sim.rng() < 0.55) { c.needs.health = 86; st.cured++; }
-          else if (!altruistic && c.money + c.investments >= 15000 && sim.rng() < 0.65) {
+          const refusesCure = (c.rumorStance === 'disinformer' || c.rumorStance === 'doubter') && st.deaths < 18 && sim.rng() < 0.45;
+          if (!refusesCure && altruistic && sim.rng() < 0.52) { c.needs.health = 86; st.cured++; c.knowsRumor = true; c.rumorStance = 'believer'; }
+          else if (!refusesCure && !altruistic && c.money + c.investments >= 15000 && sim.rng() < 0.65) {
             if (c.money >= 15000) c.money -= 15000; else c.investments -= 15000;
-            hero.money += 15000; c.needs.health = 88; st.cured++;
+            hero.money += 15000; c.needs.health = 88; st.cured++; c.knowsRumor = true; c.rumorStance = 'believer';
           } else if (!c.isVip && sim.rng() < 0.08) { c.alive = false; st.deaths++; }
         } else if (sim.activeEvents.pandemia > 0 && sim.rng() < (altruistic ? 0.015 : 0.05)) {
           c.needs.health = 34; inf++;
         }
       }
       st.infected = inf;
+      const cStats = sim.getBeliefStats();
+      st.skeptics = cStats.doubters;
+      st.disinformers = cStats.disinformers;
       if (altruistic && sim.totalDays > 540) sim.activeEvents.pandemia = 0;
       sim.newspaperHeadline = `💊 CURA ÚNICA: ${hero.name} (${st.cureMode}) · ${st.cured} curados · ${st.deaths} óbitos`;
       sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.cured, secondary: st.deaths });
@@ -1165,8 +1191,9 @@
           { label: 'decisão da IA', val: st.cureMode.slice(0, 22), color: '#3ddc84' },
           { label: 'pessoas curadas', val: `${st.cured}`, color: '#38bdf8' },
           { label: 'óbitos', val: `${st.deaths}`, color: '#ff5c6c' },
+          { label: 'duvidam / fake news', val: `${st.skeptics} (${st.disinformers} mentem)`, color: '#f45ca8' },
           { label: 'fortuna do herói', val: fmt(hero.money + hero.investments), color: '#f6c453' },
-          { badge: st.dosePrice === 0 ? '❤️ CURA GRATUITA PARA TODOS' : '💰 VENDENDO DOSES A R$ 25 MIL', cls: st.dosePrice === 0 ? 'law' : 'gold' }
+          { badge: st.dosePrice === 0 ? '❤️ CURA GRATUITA PARA TODOS' : '💰 VENDENDO DOSES A R$ 15 MIL', cls: st.dosePrice === 0 ? 'law' : 'gold' }
         ],
         kpis: [
           { title: 'CURADOS', val: `${st.cured}`, sub: st.cureMode.split(' ')[0], cls: 'green' },
@@ -1292,11 +1319,12 @@
     init(sim, opts) {
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
-      Object.assign(hero, { isVip: true, vipTag: `💧 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true });
+      Object.assign(hero, { isVip: true, vipTag: `💧 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true, rumorStance: 'believer' });
       sim.vips = { hero };
-      sim.state = { waterPct: 100, believers: 1, cisterns: 0, waterPrice: 12 };
-      sim.logEvent(`💧 ALERTA SILENCIOSO: APENAS ${hero.fullName} descobriu um vazamento que secará a represa! Todos duvidam até a água cair!`, 'gold', hero.id, {
-        caption: '💧 SÓ 1 SABE DA SECA!', captionSub: `${hero.fullName} tenta construir cisternas antes da represa zerar`, captionColor: 'cyan', sfx: 'alert'
+      sim.state = { waterPct: 100, believers: 1, doubters: 0, disinformers: 0, cisterns: 0, waterPrice: 12, fakeLogSent: false };
+      sim.state.disinformers = sim.seedDisinformers(24);
+      sim.logEvent(`💧 ALERTA SILENCIOSO: APENAS ${hero.fullName} sabe que a represa vai secar! Espalhadores de fake news dizem que é mentira e a maioria duvida!`, 'gold', hero.id, {
+        caption: '💧 SÓ 1 SABE DA SECA!', captionSub: `${hero.fullName} enfrenta desinformação e céticos para salvar a água`, captionColor: 'cyan', sfx: 'alert'
       });
     },
     stepDay(sim, isNewMonth, isNewYear) {
@@ -1307,16 +1335,31 @@
       const saveEffect = Math.min(1.25, st.cisterns * 0.03);
       st.waterPct = Math.max(0, Math.min(100, st.waterPct - (1.55 - saveEffect) + (sim.weather === 'rain' ? 2.4 : 0)));
       st.waterPrice = Math.round(12 + (100 - st.waterPct) * 3.6);
-      const gain = Math.round(2 + (hero.traits.charisma / 22) * (st.waterPct < 60 ? 2 : 0.7));
+      const panicBoost = st.waterPct < 35 ? 3 : (st.waterPct < 55 ? 1.5 : 0.6);
+      const gain = Math.max(1, Math.round((hero.traits.charisma / 42) * panicBoost));
       let added = 0;
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
-        if (!c.knowsRumor && sim.rng() < 0.025 && added < gain) { c.knowsRumor = true; added++; }
-        if (c.knowsRumor && c.money > 3500 && sim.rng() < 0.05) { c.money -= 3000; st.cisterns++; }
+        if (!c.knowsRumor && c.rumorStance !== 'disinformer' && added < gain) {
+          const pConv = st.waterPct < 40 ? 0.032 : (c.rumorStance === 'doubter' ? 0.0025 : 0.009);
+          if (sim.rng() < pConv) { c.knowsRumor = true; c.rumorStance = 'believer'; added++; }
+        }
+        const cisternChance = st.waterPct < 45 ? 0.045 : (c.isVip ? 0.08 : 0.014);
+        if (c.knowsRumor && c.money > 5200 && (st.waterPct < 82 || c.isVip) && sim.rng() < cisternChance) {
+          c.money -= 4200; st.cisterns++;
+          sim.addCitizenHistory(c, 'Construiu cisterna após acreditar no alerta da seca');
+        }
       }
-      st.believers = sim.citizens.filter(c => c.alive && c.knowsRumor).length;
-      sim.newspaperHeadline = `💧 REPRESA ${Math.round(st.waterPct)}% · ${st.believers} acreditam em ${hero.name} · ${st.cisterns} cisternas`;
+      const wStats = sim.getBeliefStats();
+      st.believers = wStats.believers;
+      st.doubters = wStats.doubters;
+      st.disinformers = wStats.disinformers;
+      if (!st.fakeLogSent && st.doubters >= 45) {
+        st.fakeLogSent = true;
+        sim.logEvent(`🤡 Boatos na Praça! Moradores espalham que a seca é mentira — ${st.doubters} já duvidam de ${hero.name}!`, 'bad', hero.id);
+      }
+      sim.newspaperHeadline = `💧 REPRESA ${Math.round(st.waterPct)}% · ${st.believers} acreditam · ${st.doubters} duvidam (${st.disinformers} mentem) · ${st.cisterns} cisternas`;
       sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(st.waterPct), secondary: st.believers });
     },
     getHUD(sim) {
@@ -1328,6 +1371,8 @@
         rightRows: [
           { label: 'nível da represa', val: `${Math.round(st.waterPct)}%`, color: st.waterPct < 30 ? '#ff5c6c' : '#38bdf8' },
           { label: 'acreditam nele(a)', val: `${st.believers} / 1.000`, color: '#3ddc84' },
+          { label: 'duvidam / céticos', val: `${st.doubters}`, color: '#f6c453' },
+          { label: 'espalham mentira', val: `${st.disinformers}`, color: '#ff5c6c' },
           { label: 'cisternas criadas', val: `${st.cisterns}`, color: '#f6c453' },
           { label: 'preço do galão', val: fmt(st.waterPrice), color: '#f45ca8' },
           st.waterPct < 25 ? { badge: '🚨 ELE(A) ESTAVA CERTO(A)!', cls: 'alert' } : { badge: '💧 CONVENCENDO A CIDADE', cls: 'law' }
