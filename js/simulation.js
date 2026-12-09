@@ -11,6 +11,46 @@
   const MONTHS_PT = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'];
   const ROAD_LINES = [-72, -48, -24, 0, 24, 48, 72];
 
+  const STREET_NAMES_RICH = ['Av. Central', 'Alameda dos Lagos', 'Rua das Palmeiras', 'Praça Nobre'];
+  const STREET_NAMES_MID = ['Rua das Flores', 'Av. Brasil', 'Rua do Comércio', 'Alameda Verde'];
+  const STREET_NAMES_POOR = ['Rua da Ponte', 'Travessa Esperança', 'Rua da Serra', 'Viela do Sol'];
+
+  const CITY_HOMES = (() => {
+    const homes = [];
+    const rng = createRNG(998877);
+    let hid = 1;
+    for (let bx = -60; bx <= 60; bx += 24) {
+      for (let bz = -60; bz <= 60; bz += 24) {
+        if ((Math.abs(bx) <= 14 && Math.abs(bz) <= 14) || (bx === -36 && bz === -36) || (bx === -36 && bz === 0)) continue;
+        const distCenter = Math.hypot(bx, bz);
+        const isPeriferia = bx >= 36 || distCenter > 62;
+        const isCenter = distCenter < 34;
+        const zone = isPeriferia ? 'poor' : (isCenter ? 'rich' : 'mid');
+        const streets = zone === 'rich' ? STREET_NAMES_RICH : (zone === 'mid' ? STREET_NAMES_MID : STREET_NAMES_POOR);
+        for (const [ox, oz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) {
+          const x = Number((bx + ox + (rng() * 1.2 - 0.6)).toFixed(2));
+          const z = Number((bz + oz + (rng() * 1.2 - 0.6)).toFixed(2));
+          if (rng() < 0.16) { rng(); continue; } // matches tree placement rng in city3d
+          rng(); rng(); rng(); // w, d, h
+          if (isCenter || !isPeriferia) { /* consume consistent roof/mat rng */ }
+          const street = streets[(hid + Math.abs(bx)) % streets.length];
+          const num = 10 + hid * 4;
+          homes.push({
+            id: hid,
+            zone,
+            x,
+            z,
+            doorX: Number((x + (ox < 0 ? -2.2 : 2.2)).toFixed(2)),
+            doorZ: Number((z + (oz < 0 ? -2.2 : 2.2)).toFixed(2)),
+            address: `${street}, Nº ${num}`
+          });
+          hid++;
+        }
+      }
+    }
+    return homes;
+  })();
+
   const PLACES = {
     plaza:     { x: 0,    z: 0,    name: 'Praça Central' },
     bank:      { x: 0,    z: -3.5, name: 'Banco do Tempo' },
@@ -101,7 +141,9 @@
     const wantsAIGood = !wantsAIEvil && /(legal|bem\b|positivo|util|divertid|etico|educacao|salvar|benefici|referencia|inspirar|inovac|sucesso\s+honesto)/.test(norm);
     const wantsCure = /(cura|remedio|vacina|pandemia|curar|salvar\s+doentes|salvar\s+vidas|distribuir\s+doses)/.test(norm);
     const wantsBunker = /(bunker|abrigo|meteoro|fim\s+do\s+mundo|impacto)/.test(norm);
-    const wantsCistern = /(cisterna|represa|agua|seca|racionamento)/.test(norm);
+    const wantsHoardWater = /(estocar|acambarcar|monopol|esconder\s+agua|vender\s+no\s+final|vender\s+caro|vender\s+agua|deixar\s+(?:todos\s+)?sem|so\s+ela|so\s+ele|reservatorio\s+privado)/.test(norm);
+    const wantsPrivateWell = /(poco|artesiano|autossuficiente)/.test(norm);
+    const wantsCistern = !wantsHoardWater && /(cisterna|represa|agua|seca|racionamento)/.test(norm);
     const wantsProphet = /(futuro|profecia|2031|almanaque|loteria|previs|bilhete)/.test(norm);
     const wantsMatrix = /(simulacao|glitch|matrix|despertar|sistema\s+3d)/.test(norm);
     const wantsPyramid = /(piramide|esquema|milhoes\s+na\s+tela|captar\s+vitimas)/.test(norm);
@@ -123,6 +165,8 @@
 
     if (wantsCure) { intents.push('cure'); tags.push('💊 Cura da Pandemia'); }
     if (wantsBunker) { intents.push('bunker'); tags.push('☄️ Bunkers & Sobrevivência'); }
+    if (wantsHoardWater) { intents.push('hoard_water'); tags.push('🛢️ Estocar & Monopolizar Água'); }
+    if (wantsPrivateWell) { intents.push('private_well'); tags.push('⛏️ Poço Artesiano Próprio'); }
     if (wantsCistern) { intents.push('cistern'); tags.push('💧 Salvar Água / Cisternas'); }
     if (wantsProphet) { intents.push('prophet'); tags.push('🔮 Previsão / Segredo'); }
     if (wantsMatrix) { intents.push('matrix'); tags.push('🧠 Despertar da Simulação'); }
@@ -321,6 +365,19 @@
       subScores.push(score);
       if (score < 1) pendingSteps.push(`Garantir vagas em bunkers (${cap}/350)`);
     }
+    if (gp.intents.includes('hoard_water') && sim && sim.state) {
+      const stock = c.waterStock || 0;
+      const rev = c.waterSalesRevenue || 0;
+      const score = Math.min(1, (stock / 1200) * 0.55 + (rev / 180000) * 0.45);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Estocar água (${stock} galões) e lucrar na seca (${formatBRL(rev)})`);
+    }
+    if (gp.intents.includes('private_well')) {
+      const stock = c.waterStock || 0;
+      const score = Math.min(1, stock / 500);
+      subScores.push(score);
+      if (stock < 500) pendingSteps.push(`Garantir poço e reserva familiar (${stock}/500 galões)`);
+    }
     if (gp.intents.includes('cistern') && sim && sim.state) {
       const cis = sim.state.cisterns || 0;
       const wat = sim.state.waterPct ?? 100;
@@ -493,11 +550,8 @@
         else if (age >= 65) { job = 'Aposentado'; salary = socialClass === 'rich' ? 8500 : 1800; }
         if (naturalDeathAge <= age + 2) naturalDeathAge = age + 4 + Math.floor(rng() * 10);
 
-        let home;
-        if (socialClass === 'rich') home = { x: (rng() < 0.5 ? -24 : 24) + (rng() * 12 - 6), z: (rng() * 24 - 12) };
-        else if (socialClass === 'mid') home = snapToSidewalk(0, 0, rng);
-        else { const edge = rng() < 0.5 ? 48 : -48; home = { x: edge + (rng() * 24 - 12), z: (rng() * 120 - 60) }; }
-        const startPos = snapToSidewalk(home.x, home.z, rng);
+        const home = this.assignHomeByClass(socialClass);
+        const startPos = snapToSidewalk(home.doorX, home.doorZ, rng);
         const work = assignWorkplace(job, rng);
 
         let archId = 9 + Math.floor(rng() * 39);
@@ -526,7 +580,14 @@
           initialGoalDebt: debt,
           aiStartup: null,
 
-          married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, knowsRumor: false, rumorStance: 'none', lastRumorDay: -20,
+          married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, parentIds: [], childrenIds: [],
+          homeId: home.id, homeAddress: home.address, ownsHome: socialClass === 'rich' || (socialClass === 'mid' && rng() < 0.45) || rng() < 0.25,
+          homeUpgraded: socialClass === 'rich',
+          hasHealthPlan: socialClass === 'rich' || (socialClass === 'mid' && rng() < 0.3),
+          vehicle: age >= 20 && i > 0 ? (socialClass === 'rich' ? (rng() < 0.45 ? 'luxury_car' : 'car') : (socialClass === 'mid' && rng() < 0.25 ? (rng() < 0.4 ? 'car' : 'moto') : (rng() < 0.12 ? 'moto' : null))) : null,
+          lastMonthlyCost: 0, lastMonthlyNet: 0,
+          waterStock: 0, waterSalesRevenue: 0, privateBunker: false, strategy: '', strategyLabel: '',
+          knowsRumor: false, rumorStance: 'none', lastRumorDay: -20,
           needs: {
             hunger: Math.round(15 + rng() * 35),
             energy: Math.round(65 + rng() * 30),
@@ -549,7 +610,7 @@
           evicted: false, houseLost: false, divorced: false,
 
           x: startPos.x, z: startPos.z,
-          homeX: home.x, homeZ: home.z,
+          homeX: home.doorX, homeZ: home.doorZ,
           workX: work.x, workZ: work.z, workPlaceName: work.place,
           targetX: work.x, targetZ: work.z,
           speed: 3.1 + rng() * 2.2, waitTimer: rng() * 1.5, facing: rng() < 0.5 ? 1 : -1, animPhase: rng() * 10, celebrateTimer: 0,
@@ -557,13 +618,48 @@
         });
       }
 
-      for (let i = 10; i < 360; i += 2) {
-        const a = this.citizens[i], b = this.citizens[i + 1];
-        if (a && b && a.age >= 23 && b.age >= 22 && Math.abs(a.age - b.age) <= 10 && rng() < 0.55) {
+      // Forma casais e familias reais morando na MESMA casa da cidade
+      const adults = this.citizens.filter(c => c.age >= 22 && c.age <= 62);
+      const householdHeads = [];
+      for (let i = 2; i + 1 < adults.length && householdHeads.length < 250; i += 2) {
+        const a = adults[i], b = adults[i + 1];
+        if (a.partnerId !== null || b.partnerId !== null || a.isFemale === b.isFemale) continue;
+        if (Math.abs(a.age - b.age) <= 12 && rng() < 0.68) {
           a.married = true; b.married = true; a.partnerId = b.id; b.partnerId = a.id;
-          b.homeX = a.homeX + 1.5; b.homeZ = a.homeZ + 1.5;
-          if (rng() < 0.65) { a.children = 1; b.children = 1; }
+          b.familyId = a.familyId;
+          b.homeId = a.homeId; b.homeAddress = a.homeAddress; b.homeX = a.homeX; b.homeZ = a.homeZ;
+          b.socialClass = a.socialClass; b.ownsHome = a.ownsHome;
+          const famLast = a.fullName.split(' ')[1] || 'Silva';
+          b.fullName = `${b.name} ${famLast}`;
+          this.addCitizenHistory(a, `Casa própria/alugada em ${a.homeAddress} com ${b.name}`);
+          householdHeads.push([a, b]);
         }
+      }
+      // Liga menores de idade e jovens estudantes como filhos reais morando na casa dos pais!
+      const kids = this.citizens.filter(c => c.age < 20 && c.id > 0);
+      let hhIdx = 0;
+      for (const kid of kids) {
+        if (!householdHeads.length) break;
+        let placed = false;
+        for (let tries = 0; tries < 10; tries++) {
+          const [p1, p2] = householdHeads[(hhIdx + tries) % householdHeads.length];
+          if (p1.childrenIds.length < 3 && Math.min(p1.age, p2.age) - kid.age >= 18) {
+            const famLast = p1.fullName.split(' ')[1] || 'Silva';
+            kid.familyId = p1.familyId;
+            kid.fullName = `${kid.name} ${famLast}`;
+            kid.socialClass = p1.socialClass;
+            kid.homeId = p1.homeId; kid.homeAddress = p1.homeAddress;
+            kid.homeX = p1.homeX; kid.homeZ = p1.homeZ;
+            kid.x = p1.homeX; kid.z = p1.homeZ;
+            kid.ownsHome = p1.ownsHome;
+            kid.parentIds = [p1.id, p2.id];
+            p1.childrenIds.push(kid.id); p2.childrenIds.push(kid.id);
+            p1.children = p1.childrenIds.length; p2.children = p2.childrenIds.length;
+            placed = true;
+            break;
+          }
+        }
+        if (placed) hhIdx = (hhIdx + 1) % householdHeads.length;
       }
 
       const pref = this.citizens[12];
@@ -571,9 +667,10 @@
       const pw = assignWorkplace('Prefeito', rng);
       pref.workX = pw.x; pref.workZ = pw.z; pref.workPlaceName = pw.place;
 
-      // Atribui objetivos realistas individuais aos 1.000 cidadaos autonomos
+      // Atribui objetivos e estrategias proprias individuais aos 1.000 cidadaos autonomos
       for (let i = 0; i < this.citizens.length; i++) {
         this._assignRealisticGoal(this.citizens[i]);
+        this.decideCitizenStrategy(this.citizens[i]);
       }
     }
 
@@ -661,6 +758,7 @@
       const ev = evaluateCitizenGoal(this, c);
       c.goalProgress = ev.progress;
       c.goalCurrentStep = ev.nextStep;
+      this.decideCitizenStrategy(c);
       this.addCitizenHistory(c, `Definiu objetivo: "${profile.rawText}"`);
       if (c.isVip) {
         this.logEvent(`🎯 ${c.fullName} definiu novo objetivo: "${profile.rawText}" (${profile.tags.join(' · ')})`, 'gold', c.id);
@@ -837,13 +935,41 @@
         return;
       }
 
-      // Reacoes autonomas realistas aos cenarios ativos
-      if ((this.scenarioId === 'water_end' || this.scenarioId === 'one_knows_water') && this.state.waterPct < 55 && this.rng() < 0.24) {
+      // Acoes autonomas guiadas pela estrategia propria de cada cidadao!
+      if ((this.scenarioId === 'water_end' || this.scenarioId === 'one_knows_water') && (c.knowsRumor || this.state.waterPct < 60) && this.rng() < 0.28) {
+        if (c.strategy === 'water_hoarder' || c.strategy === 'water_monopoly') {
+          const selling = (this.state.waterPct ?? 100) <= 48 && (c.waterStock || 0) > 20;
+          c.goalState = selling ? 'social' : 'work';
+          c.activity = selling ? '💰 Vendendo água estocada a preço alto' : '🛢️ Estocando água em tanques secretos';
+          c.targetX = (selling ? PLACES.plaza.x : c.homeX) + (this.rng() * 5 - 2.5);
+          c.targetZ = (selling ? PLACES.plaza.z : c.homeZ) + (this.rng() * 5 - 2.5);
+          return;
+        }
+        if (c.strategy === 'private_well') {
+          c.goalState = 'rest';
+          c.activity = '⛏️ Cuidando de poço artesiano em casa';
+          c.targetX = c.homeX + (this.rng() * 3 - 1.5); c.targetZ = c.homeZ + (this.rng() * 3 - 1.5);
+          return;
+        }
         c.goalState = 'social';
         c.activity = c.knowsRumor ? '🛠️ Mobilizando cisternas na Praça' : (c.rumorStance === 'doubter' ? '🤨 Duvidando da falta de água' : '💧 Buscando galão de água no Mercadinho');
         c.targetX = (c.knowsRumor ? PLACES.plaza.x : PLACES.market.x) + (this.rng() * 6 - 3);
         c.targetZ = (c.knowsRumor ? PLACES.plaza.z : PLACES.market.z + 5.2) + (this.rng() * 4 - 2);
         return;
+      }
+      if ((this.scenarioId === 'meteor_10y' || this.scenarioId === 'one_knows_meteor' || this.scenarioId === 'secret_prophet') && c.knowsRumor && this.rng() < 0.24) {
+        if (c.strategy === 'secret_bunker' || c.strategy === 'bunker_seller') {
+          c.goalState = 'work';
+          c.activity = c.strategy === 'bunker_seller' ? '🏗️ Vendendo vagas de bunker' : '🛡️ Reforçando abrigo secreto familiar';
+          c.targetX = c.homeX + (this.rng() * 4 - 2); c.targetZ = c.homeZ + (this.rng() * 4 - 2);
+          return;
+        }
+        if (c.strategy === 'carpe_diem') {
+          c.goalState = 'social';
+          c.activity = '🎉 Curtindo festas e viagens antes do fim';
+          c.targetX = PLACES.plaza.x + (this.rng() * 10 - 5); c.targetZ = PLACES.plaza.z + (this.rng() * 10 - 5);
+          return;
+        }
       }
       if ((this.scenarioId === 'meteor_10y' || this.scenarioId === 'one_knows_meteor') && !this.state.impacted && this.rng() < 0.22) {
         c.goalState = c.traits.caution >= 55 ? 'work' : 'social';
@@ -1139,7 +1265,8 @@
         const marryChance = wantsFam ? 0.22 : 0.045;
         if (this.rng() < marryChance) {
           a.partnerId = b.id; b.partnerId = a.id; a.married = true; b.married = true;
-          b.homeX = a.homeX + 1.2; b.homeZ = a.homeZ + 1.2;
+          b.familyId = a.familyId; b.homeId = a.homeId; b.homeAddress = a.homeAddress; b.ownsHome = a.ownsHome || b.ownsHome;
+          b.homeX = a.homeX + 0.8; b.homeZ = a.homeZ + 0.8;
           a.happiness = Math.min(100, a.happiness + 18); b.happiness = Math.min(100, b.happiness + 18);
           a.celebrateTimer = 3.5; b.celebrateTimer = 3.5;
           this.marriagesCount++;
@@ -1179,21 +1306,133 @@
           if (!c.isVip) this._assignRealisticGoal(c);
         }
 
-        // Pagamento mensal real de salario - custo de vida para todos os adultos (quando o cenario nao gerencia economia propria)
+        // Pagamento mensal real: salario - aluguel/IPTU - comida/contas - transporte/veiculo - saude - lazer/imprevistos
         if (!(this.scenarioDef && this.scenarioDef.handlesOwnEconomy) && this.scenarioId !== 'no_money' && c.age >= 18) {
           const factor = this.economyIndex / 100;
           const gross = c.employed ? c.salary * factor : (c.age >= 65 ? 1450 : 280);
-          const cost = Math.min(gross * 0.55, 2600) + (c.children || 0) * 160;
-          c.money = Math.max(0, c.money + Math.round(gross - cost));
+          const pairSplit = c.married ? 0.55 : 1;
+          const housingCost = (!c.ownsHome && !c.houseLost)
+            ? (c.socialClass === 'rich' ? 2600 : (c.socialClass === 'mid' ? 980 : 460)) * pairSplit
+            : (c.socialClass === 'rich' ? 650 : (c.socialClass === 'mid' ? 220 : 90)) * (c.married ? 0.6 : 1);
+          const essentials = 340 + Math.min(2200, gross * 0.24) + (c.children || 0) * 260;
+          const transportCost = c.vehicle === 'luxury_car' ? 920 : (c.vehicle === 'car' ? 440 : (c.vehicle === 'moto' ? 165 : 120));
+          const healthCost = c.hasHealthPlan ? 320 : 0;
+          const leisureSpend = gross * (0.08 + (c.traits.impulsivity / 1000) + ((100 - c.traits.caution) / 1200)) * (0.65 + this.rng() * 0.7);
+          const totalCost = Math.round(housingCost + essentials + transportCost + healthCost + leisureSpend);
+          const net = Math.round(gross - totalCost);
+          c.lastMonthlyCost = totalCost;
+          c.lastMonthlyNet = net;
+          if (net >= 0) {
+            c.money += net;
+          } else if (c.money >= -net) {
+            c.money += net;
+          } else {
+            const deficit = Math.round(-(c.money + net));
+            c.money = 0;
+            c.debt += deficit;
+          }
+          // Amortizacao mensal de divida existente
+          if (c.debt > 0 && c.money > 600 && this.rng() < 0.45) {
+            const pay = Math.min(c.debt, Math.round(c.money * 0.22));
+            c.money -= pay; c.debt -= pay;
+            if (c.debt <= 0) c.dirtyName = false;
+          }
         }
 
-        // Moradores desabrigados tentam reconstruir a casa quando juntam reserva
+        // Compras e gastos reais da vida (casa propria, moto, carro, reforma, plano de saude, viagens/lazer)
+        const savingForWaterMonopoly = (this.scenarioId === 'one_knows_water' || this.scenarioId === 'water_end')
+          && (c.strategy === 'water_hoarder' || c.strategy === 'water_monopoly')
+          && ((this.state && this.state.waterPct) ?? 100) > 35
+          && c.money < 120000;
+
         if (c.houseLost && c.money >= 22000 && this.activeEvents.enchente <= 0 && this.rng() < 0.25) {
-          c.houseLost = false; c.evicted = false; c.money -= 18000;
-          const nh = snapToSidewalk(0, 0, this.rng);
-          c.homeX = nh.x; c.homeZ = nh.z;
+          c.houseLost = false; c.evicted = false; c.ownsHome = true; c.money -= 18000;
+          const nh = this.assignHomeByClass(c.socialClass === 'rich' ? 'rich' : 'mid');
+          c.homeId = nh.id; c.homeAddress = nh.address; c.homeX = nh.doorX; c.homeZ = nh.doorZ;
           c.happiness = Math.min(100, c.happiness + 18);
-          this.addCitizenHistory(c, '🏡 Reconstruiu a casa própria após a enchente!');
+          this.addCitizenHistory(c, `🏡 Reconstruiu a casa própria em ${nh.address}!`);
+        } else if (this.scenarioId !== 'no_money' && !savingForWaterMonopoly && c.age >= 19) {
+          const homePrice = c.socialClass === 'rich' ? 210000 : (c.socialClass === 'mid' ? 76000 : 38000);
+          if (!c.ownsHome && !c.houseLost && c.age >= 21) {
+            if (c.money >= homePrice + 4000 && this.rng() < 0.08) {
+              c.money -= homePrice; c.ownsHome = true; c.propertiesOwned = Math.max(1, c.propertiesOwned);
+              c.happiness = Math.min(100, c.happiness + 16);
+              this.addCitizenHistory(c, `🏡 Comprou casa própria em ${c.homeAddress || 'área urbana'} (${formatBRL(homePrice)})!`);
+              if (c.isVip) this.logEvent(`🏡 ${c.fullName} comprou sua casa própria em ${c.homeAddress}!`, 'good', c.id);
+            } else if (c.employed && c.salary >= 2800 && c.money >= Math.round(homePrice * 0.32) && c.debt < 3000 && this.rng() < 0.045) {
+              const down = Math.round(homePrice * 0.3);
+              c.money -= down; c.debt += (homePrice - down); c.ownsHome = true; c.propertiesOwned = Math.max(1, c.propertiesOwned);
+              c.happiness = Math.min(100, c.happiness + 14);
+              this.addCitizenHistory(c, `🏡 Financiou casa própria em ${c.homeAddress} (entrada ${formatBRL(down)})`);
+              if (c.isVip) this.logEvent(`🏡 ${c.fullName} financiou a casa própria em ${c.homeAddress}!`, 'good', c.id);
+            }
+          }
+          // Moto (a vista ou financiada)
+          if (!c.vehicle && (c.money >= 16500 && this.rng() < 0.075)) {
+            c.money -= 13500; c.vehicle = 'moto'; c.speed = Math.min(8.5, c.speed * 1.24); c.happiness = Math.min(100, c.happiness + 10);
+            this.addCitizenHistory(c, '🏍️ Comprou uma moto à vista (R$ 13,5 mil)');
+            if (c.isVip) this.logEvent(`🏍️ ${c.fullName} comprou uma moto!`, 'life', c.id);
+          } else if (!c.vehicle && c.employed && c.salary >= 2500 && c.money >= 5000 && c.debt < 2500 && c.traits.impulsivity > 46 && this.rng() < 0.03) {
+            c.money -= 3500; c.debt += 11500; c.vehicle = 'moto'; c.speed = Math.min(8.5, c.speed * 1.24); c.happiness = Math.min(100, c.happiness + 9);
+            this.addCitizenHistory(c, '🏍️ Financiou uma moto (entrada R$ 3,5 mil)');
+            if (c.isVip) this.logEvent(`🏍️ ${c.fullName} financiou sua primeira moto!`, 'life', c.id);
+          }
+          // Carro popular ou upgrade da moto
+          if ((c.vehicle === null || c.vehicle === 'moto') && c.money >= 56000 && this.rng() < 0.065) {
+            const tradeIn = c.vehicle === 'moto' ? 8500 : 0;
+            c.money -= (48000 - tradeIn); c.vehicle = 'car'; c.speed = Math.min(9.5, Math.max(c.speed, 4.6) * 1.15); c.happiness = Math.min(100, c.happiness + 14);
+            this.addCitizenHistory(c, `🚗 Comprou um carro (${tradeIn ? 'trocou a moto + volta' : 'R$ 48 mil'})`);
+            if (c.isVip) this.logEvent(`🚗 ${c.fullName} comprou um carro!`, 'gold', c.id);
+          } else if ((c.vehicle === null || c.vehicle === 'moto') && c.employed && c.salary >= 5000 && c.money >= 18000 && c.debt < 6000 && this.rng() < 0.025) {
+            const tradeIn = c.vehicle === 'moto' ? 8500 : 0;
+            c.money -= (15000 - Math.min(12000, tradeIn)); c.debt += 36000; c.vehicle = 'car'; c.speed = Math.min(9.5, Math.max(c.speed, 4.6) * 1.15); c.happiness = Math.min(100, c.happiness + 12);
+            this.addCitizenHistory(c, '🚗 Financiou um carro próprio');
+            if (c.isVip) this.logEvent(`🚗 ${c.fullName} financiou um carro!`, 'life', c.id);
+          }
+          // Carro de luxo para ricos
+          if (c.vehicle !== 'luxury_car' && c.money >= 230000 && c.traits.greed >= 42 && this.rng() < 0.07) {
+            const tradeIn = c.vehicle === 'car' ? 28000 : (c.vehicle === 'moto' ? 8000 : 0);
+            c.money -= (145000 - tradeIn); c.vehicle = 'luxury_car'; c.happiness = Math.min(100, c.happiness + 14);
+            this.addCitizenHistory(c, '🏎️ Comprou um carro de luxo!');
+            if (c.isVip) this.logEvent(`🏎️ ${c.fullName} comprou um carro de luxo!`, 'gold', c.id);
+          }
+          // Reforma/mobilia, plano de saude e lazer/viagens reais
+          if (c.ownsHome && !c.homeUpgraded && c.money >= 15000 && this.rng() < 0.055) {
+            c.money -= 9500; c.homeUpgraded = true; c.happiness = Math.min(100, c.happiness + 9);
+            this.addCitizenHistory(c, '🛋️ Mobiliou e reformou a casa (R$ 9,5 mil)');
+          }
+          if (!c.hasHealthPlan && c.money >= 6500 && (c.traits.caution > 48 || c.age >= 42) && this.rng() < 0.07) {
+            c.money -= 650; c.hasHealthPlan = true; c.effectiveDeathAge = Math.min(108, c.effectiveDeathAge + 2);
+            this.addCitizenHistory(c, '🏥 Contratou plano de saúde (+2 anos expectativa)');
+          }
+          if (c.money >= 3600 && this.rng() < (0.045 + c.traits.impulsivity / 1100)) {
+            const spend = Math.round(Math.min(c.money * 0.25, 1100 + this.rng() * 3400));
+            c.money -= spend;
+            c.happiness = Math.min(100, c.happiness + 8);
+            const treats = ['✈️ Viajou de férias', '📱 Trocou de celular', '🍽️ Gastou com lazer e compras', '🎁 Comprou presentes para a família'];
+            this.addCitizenHistory(c, `${treats[Math.floor(this.rng() * treats.length)]} (-${formatBRL(spend)})`);
+          }
+          // Vender veiculo se apertar nas dividas
+          if (c.debt > 20000 && c.money < 400 && c.vehicle && this.rng() < 0.22) {
+            const resale = c.vehicle === 'luxury_car' ? 92000 : (c.vehicle === 'car' ? 31000 : 8500);
+            const paid = Math.min(c.debt, resale);
+            c.debt -= paid; c.money += (resale - paid);
+            c.vehicle = null; c.speed = Math.max(3.1, c.speed * 0.8);
+            this.addCitizenHistory(c, `💸 Vendeu veículo por ${formatBRL(resale)} para abater dívidas`);
+          }
+        }
+        // Jovem adulto sai de casa para montar proprio lar; adulto ambicioso estuda curso noturno
+        if (isNewYear && c.age >= 23 && c.parentIds && c.parentIds.length > 0 && !c.married && c.money >= 5000 && this.rng() < 0.16) {
+          const ownHome = this.assignHomeByClass(c.socialClass);
+          c.homeId = ownHome.id; c.homeAddress = ownHome.address; c.homeX = ownHome.doorX; c.homeZ = ownHome.doorZ;
+          c.parentIds = [];
+          this.addCitizenHistory(c, `🔑 Saiu da casa dos pais e mudou para ${ownHome.address}`);
+        }
+        if (c.age >= 19 && c.age <= 40 && c.educationLevel < 3 && c.money >= 2000 && c.traits.caution >= 48 && this.scenarioId !== 'no_money' && this.rng() < 0.015) {
+          c.money -= 1200; c.educationLevel++;
+          c.salary = Math.round(Math.max(2400, c.salary * 1.28));
+          c.job = c.educationLevel >= 3 ? JOBS_RICH[Math.floor(this.rng() * JOBS_RICH.length)] : JOBS_MID[Math.floor(this.rng() * JOBS_MID.length)];
+          this.addCitizenHistory(c, `📚 Concluiu curso/faculdade e virou ${c.job} (${formatBRL(c.salary)}/mês)`);
         }
 
         // Apoio mutuo entre casais (divide despesas/dinheiro)
@@ -1270,12 +1509,17 @@
             const bName = bFem ? FIRST_NAMES_F[Math.floor(this.rng() * FIRST_NAMES_F.length)] : FIRST_NAMES_M[Math.floor(this.rng() * FIRST_NAMES_M.length)];
             Object.assign(babySlot, {
               alive: true, name: bName, fullName: `${bName} ${c.fullName.split(' ')[1] || 'Silva'}`,
+              familyId: c.familyId, parentIds: partner ? [c.id, partner.id] : [c.id], childrenIds: [],
               isFemale: bFem, age: 0, job: 'Criança', employed: false, salary: 0, money: 0, investments: 0, propertiesOwned: 0, debt: 0, loanSharkDebt: 0,
-              married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, houseLost: false, evicted: false,
+              married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, houseLost: false, evicted: false, ownsHome: c.ownsHome,
+              homeId: c.homeId, homeAddress: c.homeAddress, waterStock: 0, waterSalesRevenue: 0, privateBunker: false, strategy: '', strategyLabel: '',
+              vehicle: null, hasHealthPlan: false, homeUpgraded: false, lastMonthlyCost: 0, lastMonthlyNet: 0,
               aiStartup: null, traditionalCompany: null, goalProfile: null, lifeGoalText: '', betAddicted: false, knowsRumor: false, rumorStance: 'none', lastRumorDay: -20,
               socialClass: c.socialClass, homeX: c.homeX, homeZ: c.homeZ, x: c.homeX, z: c.homeZ,
-              archId: 48 + Math.floor(this.rng() * 6), history: [`${this.getFullDateStr()}: Nasceu na família de ${c.name}`]
+              archId: 48 + Math.floor(this.rng() * 6), history: [`${this.getFullDateStr()}: Nasceu na família de ${c.name} em ${c.homeAddress || 'casa'}`]
             });
+            c.childrenIds.push(babySlot.id);
+            if (partner && partner.childrenIds) partner.childrenIds.push(babySlot.id);
             this.logEvent(`👶 Nasceu ${babySlot.fullName}, filho(a) de ${c.name}${partner ? ' e ' + partner.name : ''}!`, 'life', c.id);
           }
         }
@@ -1967,6 +2211,18 @@
       }
     }
 
+    continueEndless() {
+      this.finished = false;
+      this.endlessMode = true;
+      this.totalYears = 0;
+      if (this.twin) {
+        this.twin.finished = false;
+        this.twin.endlessMode = true;
+        this.twin.totalYears = 0;
+      }
+      this.logEvent(`♾️ Modo Contínuo ativado em ${this.getFullDateStr()}! A cidade segue evoluindo sem limite de tempo.`, 'gold');
+    }
+
     stepOneDay() {
       this.totalDays++; this.day++;
       let isNewMonth = false, isNewYear = false;
@@ -2188,6 +2444,88 @@
       this._updateGeneralStats();
     }
 
+    assignHomeByClass(socialClass = 'mid') {
+      const targetZone = socialClass === 'rich' ? 'rich' : (socialClass === 'poor' ? 'poor' : 'mid');
+      const pool = CITY_HOMES.filter(h => h.zone === targetZone);
+      const list = pool.length ? pool : CITY_HOMES;
+      return list[Math.floor(this.rng() * list.length)];
+    }
+
+    decideCitizenStrategy(c) {
+      if (!c) return 'hard_worker';
+      const ints = (c.goalProfile && c.goalProfile.intents) || [];
+      const sc = this.scenarioId;
+
+      if (sc === 'one_knows_water' || sc === 'water_end') {
+        if (ints.includes('hoard_water')) {
+          c.strategy = 'water_monopoly';
+          c.strategyLabel = 'Monopolizar & Vender Água';
+          return c.strategy;
+        }
+        if (ints.includes('private_well')) {
+          c.strategy = 'private_well';
+          c.strategyLabel = 'Poço Privado p/ Família';
+          return c.strategy;
+        }
+        if (c.knowsRumor || c.isVip) {
+          if (c.traits.greed >= c.traits.empathy + 8) {
+            c.strategy = c.traits.greed > 78 && c.traits.empathy < 35 ? 'water_monopoly' : 'water_hoarder';
+            c.strategyLabel = c.strategy === 'water_monopoly' ? 'Monopolizar & Vender Água' : 'Estocar Água & Vender na Seca';
+          } else if (c.traits.empathy >= c.traits.greed + 10) {
+            c.strategy = 'community_cistern';
+            c.strategyLabel = 'Alertar & Construir Cisternas';
+          } else if (c.traits.caution >= 62) {
+            c.strategy = 'private_well';
+            c.strategyLabel = 'Poço Privado p/ Família';
+          } else if (c.traits.charisma >= 62) {
+            c.strategy = 'water_speculator';
+            c.strategyLabel = 'Negociar Caminhão-Pipa';
+          } else {
+            c.strategy = 'community_cistern';
+            c.strategyLabel = 'Alertar & Construir Cisternas';
+          }
+          return c.strategy;
+        }
+      }
+
+      if (sc === 'one_knows_meteor' || sc === 'meteor_10y' || sc === 'secret_prophet') {
+        if (c.knowsRumor || c.isVip) {
+          if (c.traits.greed >= 70 && c.traits.empathy < 45) {
+            c.strategy = 'bunker_seller';
+            c.strategyLabel = 'Vender Vagas / Lucrar na Crise';
+          } else if (c.traits.empathy >= c.traits.greed - 10 && ints.includes('prophet')) {
+            c.strategy = 'public_prophet';
+            c.strategyLabel = 'Alertar Moradores e Salvar Vidas';
+          } else if (c.traits.impulsivity > 68 && c.traits.caution < 45) {
+            c.strategy = 'carpe_diem';
+            c.strategyLabel = 'Curtir Tudo Antes do Fim';
+          } else if (c.traits.caution >= 55) {
+            c.strategy = 'secret_bunker';
+            c.strategyLabel = 'Abrigo Privado em Silêncio';
+          } else {
+            c.strategy = 'crisis_investor';
+            c.strategyLabel = 'Proteger Patrimônio na Crise';
+          }
+          return c.strategy;
+        }
+      }
+
+      if (sc === 'knows_simulation' && (c.knowsRumor || c.isVip)) {
+        if (c.traits.greed > 65) { c.strategy = 'glitch_exploiter'; c.strategyLabel = 'Explorar Glitches p/ Enriquecer'; }
+        else { c.strategy = 'awakener'; c.strategyLabel = 'Despertar Cidade da Matrix'; }
+        return c.strategy;
+      }
+
+      // Estrategias gerais ("mil meios de viver")
+      if (ints.includes('ai_startup')) { c.strategy = 'ai_founder'; c.strategyLabel = 'Startup / Jogos com IA'; }
+      else if (c.traits.greed > 68) { c.strategy = 'real_estate_baron'; c.strategyLabel = 'Investidor Imobiliário'; }
+      else if (c.traits.charisma > 70) { c.strategy = 'small_biz'; c.strategyLabel = 'Empreendedor Local'; }
+      else if (c.educationLevel < 3 && c.age < 36) { c.strategy = 'night_scholar'; c.strategyLabel = 'Estudar & Crescer na Carreira'; }
+      else if (c.traits.empathy > 68) { c.strategy = 'community_leader'; c.strategyLabel = 'Família & Comunidade'; }
+      else { c.strategy = 'hard_worker'; c.strategyLabel = 'Carreira & Reserva Própria'; }
+      return c.strategy;
+    }
+
     seedDisinformers(count = 20) {
       if (!this.state) this.state = {};
       this.state.disinfoEnabled = true;
@@ -2314,6 +2652,8 @@
         if (this.rng() < chance) {
           listener.knowsRumor = true;
           listener.rumorStance = 'believer';
+          this.decideCitizenStrategy(listener);
+          if (listener.strategyLabel) this.addCitizenHistory(listener, `🧠 Adotou plano próprio: ${listener.strategyLabel}`);
           const rumorMsg = this.scenarioId === 'knows_simulation' ? `👁️ Despertou ouvindo ${speaker.name}`
             : (this.scenarioId === 'one_knows_meteor' ? `☄️ Passou a acreditar no meteoro (${speaker.name})`
               : (this.scenarioId === 'one_knows_water' ? `💧 Acreditou na seca (${speaker.name})`

@@ -37,14 +37,15 @@
         if (fallbackHero.archId < 9) fallbackHero.archId = 9 + Math.floor(sim.rng() * 39);
       }
       sim.setCitizenGoal(fallbackHero.id, defaultGoal, 'custom', 'strict');
+      sim.decideCitizenStrategy(fallbackHero);
       return fallbackHero;
     }
     const ch = cfg.char;
     const fullName = (ch.name || fallbackHero.fullName).trim();
     const firstName = fullName.split(' ')[0] || fallbackHero.name;
     const sClass = ch.socialClass || 'mid';
-    const homeX = sClass === 'rich' ? -18 : (sClass === 'mid' ? 6 : 44);
-    const homeZ = sClass === 'rich' ? -16 : (sClass === 'mid' ? 14 : 24);
+    const assigned = sim.assignHomeByClass ? sim.assignHomeByClass(sClass) : { id: 1, address: 'Rua das Flores, Nº 22', doorX: 6, doorZ: 14 };
+    const homeX = assigned.doorX, homeZ = assigned.doorZ;
     const customSalary = ch.salary != null ? Math.max(0, Number(ch.salary) || 0) : fallbackHero.salary;
     const customMoney = ch.money != null ? Math.max(0, Number(ch.money) || 0) : fallbackHero.money;
     Object.assign(fallbackHero, {
@@ -62,6 +63,7 @@
       isVip: true,
       vipTag: firstName.toUpperCase(),
       vipColor: '#f6c453',
+      homeId: assigned.id, homeAddress: assigned.address, ownsHome: true,
       homeX, homeZ, x: homeX, z: homeZ
     });
     if (ch.traits) {
@@ -72,6 +74,7 @@
     }
     const chosenGoal = (ch.goalText && ch.goalText.trim()) ? ch.goalText.trim() : defaultGoal;
     sim.setCitizenGoal(fallbackHero.id, chosenGoal, ch.goal || 'custom', ch.focusMode || 'strict');
+    sim.decideCitizenStrategy(fallbackHero);
     return fallbackHero;
   }
 
@@ -555,10 +558,14 @@
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
+        if (c.knowsRumor && c.strategy === 'glitch_exploiter' && sim.rng() < 0.25) {
+          c.money += 1800;
+        }
         if (!c.knowsRumor && c.rumorStance !== 'disinformer' && st.awarenessPct > 35 && awTry < awCap) {
           const p = (c.rumorStance === 'doubter' ? 0.0008 : 0.0028) * (hero.traits.charisma / 60);
           if (sim.rng() < p) {
             c.knowsRumor = true; c.rumorStance = 'believer'; awTry++;
+            sim.decideCitizenStrategy(c);
             sim.setBubble(c, 'question', 4);
           }
         }
@@ -1060,7 +1067,14 @@
           const p = skyVisible ? 0.035 : (c.rumorStance === 'doubter' ? 0.003 : 0.012);
           if (sim.rng() < p) {
             c.knowsRumor = true; c.rumorStance = 'believer';
-            if (c.money > 22000 && sim.rng() < (skyVisible ? 0.18 : 0.05)) { c.money -= 16000; st.bunkersBuilt++; st.bunkerCapacity += 12; c.propertiesOwned++; }
+            sim.decideCitizenStrategy(c);
+            if (c.strategy === 'secret_bunker' && c.money > 16000) {
+              c.money -= 14000; c.privateBunker = true; st.bunkersBuilt++; st.bunkerCapacity += 6;
+            } else if (c.strategy === 'bunker_seller' && c.money > 24000) {
+              c.money -= 20000; c.propertiesOwned++; st.bunkersBuilt++; st.bunkerCapacity += 14;
+            } else if (c.money > 22000 && sim.rng() < (skyVisible ? 0.18 : 0.05)) {
+              c.money -= 16000; st.bunkersBuilt++; st.bunkerCapacity += 12; c.propertiesOwned++;
+            }
             added++; if (added >= gain) break;
           }
         }
@@ -1071,7 +1085,16 @@
       st.believers = mStats.believers;
       st.doubters = mStats.doubters;
       st.disinformers = mStats.disinformers;
-      for (const c of sim.citizens) if (c.alive && isNewYear && c !== hero) c.age++;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear && c !== hero) c.age++;
+        if (c.knowsRumor && c.strategy === 'bunker_seller' && st.monthsLeft <= 36 && st.monthsLeft > 0 && sim.rng() < 0.28) {
+          c.money += 24000;
+        } else if (c.knowsRumor && c.strategy === 'carpe_diem' && c.money > 500) {
+          c.money = Math.max(0, c.money * 0.85);
+          c.happiness = Math.min(100, c.happiness + 4);
+        }
+      }
       if (st.monthsLeft === 0 && !st.impacted) {
         st.impacted = true;
         const safeCap = Math.min(sim.aliveCount, Math.max(20, st.bunkerCapacity));
@@ -1320,11 +1343,20 @@
       sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
       const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
       Object.assign(hero, { isVip: true, vipTag: `💧 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true, rumorStance: 'believer' });
+      if (!(opts && opts.customConfig && opts.customConfig.char && opts.customConfig.char.goalText)) {
+        if (hero.traits.greed >= hero.traits.empathy + 8) {
+          sim.setCitizenGoal(hero.id, 'Estocar água em segredo e vender caro quando a represa secar', 'custom', 'strict');
+        } else if (hero.traits.caution >= 70 && hero.traits.empathy < 55) {
+          sim.setCitizenGoal(hero.id, 'Perfurar poço artesiano e proteger a própria família na seca', 'custom', 'strict');
+        }
+      }
+      sim.decideCitizenStrategy(hero);
       sim.vips = { hero };
-      sim.state = { waterPct: 100, believers: 1, doubters: 0, disinformers: 0, cisterns: 0, waterPrice: 12, fakeLogSent: false };
+      sim.state = { waterPct: 100, believers: 1, doubters: 0, disinformers: 0, cisterns: 0, waterPrice: 12, hoardedWater: 0, waterSales: 0, fakeLogSent: false, monopolyAlertSent: false };
       sim.state.disinformers = sim.seedDisinformers(24);
-      sim.logEvent(`💧 ALERTA SILENCIOSO: APENAS ${hero.fullName} sabe que a represa vai secar! Espalhadores de fake news dizem que é mentira e a maioria duvida!`, 'gold', hero.id, {
-        caption: '💧 SÓ 1 SABE DA SECA!', captionSub: `${hero.fullName} enfrenta desinformação e céticos para salvar a água`, captionColor: 'cyan', sfx: 'alert'
+      const heroPlan = hero.strategyLabel || 'Alertar e construir cisternas';
+      sim.logEvent(`💧 ALERTA SILENCIOSO: APENAS ${hero.fullName} sabe que a represa vai secar! Plano escolhido: ${heroPlan}.`, 'gold', hero.id, {
+        caption: '💧 SÓ 1 SABE DA SECA!', captionSub: `${hero.fullName}: ${heroPlan}`, captionColor: 'cyan', sfx: 'alert'
       });
     },
     stepDay(sim, isNewMonth, isNewYear) {
@@ -1332,25 +1364,83 @@
       const st = sim.state;
       const { hero } = sim.vips;
       if (isNewYear) hero.age++;
+      const heroHoarding = hero.strategy === 'water_hoarder' || hero.strategy === 'water_monopoly';
       const saveEffect = Math.min(1.25, st.cisterns * 0.03);
-      st.waterPct = Math.max(0, Math.min(100, st.waterPct - (1.55 - saveEffect) + (sim.weather === 'rain' ? 2.4 : 0)));
-      st.waterPrice = Math.round(12 + (100 - st.waterPct) * 3.6);
+      let extraDrain = 0;
       const panicBoost = st.waterPct < 35 ? 3 : (st.waterPct < 55 ? 1.5 : 0.6);
-      const gain = Math.max(1, Math.round((hero.traits.charisma / 42) * panicBoost));
+      const gain = heroHoarding ? (st.waterPct < 45 ? 2 : 0) : Math.max(1, Math.round((hero.traits.charisma / 42) * panicBoost));
       let added = 0;
+      let totalStock = 0;
+
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
         if (!c.knowsRumor && c.rumorStance !== 'disinformer' && added < gain) {
           const pConv = st.waterPct < 40 ? 0.032 : (c.rumorStance === 'doubter' ? 0.0025 : 0.009);
-          if (sim.rng() < pConv) { c.knowsRumor = true; c.rumorStance = 'believer'; added++; }
+          if (sim.rng() < pConv) {
+            c.knowsRumor = true; c.rumorStance = 'believer'; added++;
+            sim.decideCitizenStrategy(c);
+          }
         }
-        const cisternChance = st.waterPct < 45 ? 0.045 : (c.isVip ? 0.08 : 0.014);
-        if (c.knowsRumor && c.money > 5200 && (st.waterPct < 82 || c.isVip) && sim.rng() < cisternChance) {
-          c.money -= 4200; st.cisterns++;
-          sim.addCitizenHistory(c, 'Construiu cisterna após acreditar no alerta da seca');
+        if (c.knowsRumor) {
+          if (!c.strategy) sim.decideCitizenStrategy(c);
+          if (c.strategy === 'water_hoarder' || c.strategy === 'water_monopoly') {
+            // Fase 1: estocar em segredo e puxar da rede antes de secar!
+            if (st.waterPct > 20 && c.money >= 700) {
+              const buyBudget = Math.min(c.money * 0.45, c.isVip ? 2800 : 1400);
+              const gal = Math.round(buyBudget / Math.max(12, st.waterPrice * 0.55));
+              if (gal > 0) {
+                c.money -= buyBudget;
+                c.waterStock = (c.waterStock || 0) + gal;
+                extraDrain = Math.min(0.85, extraDrain + (c.isVip ? 0.25 : 0.05));
+              }
+            }
+            // Fase 2: vender caro na crise (ou manter monopolio exclusivo!)
+            if (st.waterPct <= 50 && (c.waterStock || 0) > 12) {
+              const keepMin = c.strategy === 'water_monopoly' ? 350 : 40;
+              if (c.waterStock > keepMin) {
+                const sellGal = Math.min(c.waterStock - keepMin, Math.round(18 + sim.rng() * 35));
+                const priceMult = c.strategy === 'water_monopoly' ? 3.2 : 2.2;
+                const unitSell = Math.round(st.waterPrice * priceMult);
+                const earned = sellGal * unitSell;
+                c.waterStock -= sellGal;
+                c.money += earned;
+                c.waterSalesRevenue = (c.waterSalesRevenue || 0) + earned;
+                st.waterSales = (st.waterSales || 0) + earned;
+                if (c.isVip && !st.monopolyAlertSent && earned >= 3000) {
+                  st.monopolyAlertSent = true;
+                  sim.logEvent(`🛢️ MONOPÓLIO! ${c.fullName} estocou ${c.waterStock + sellGal} galões e vende água a ${fmt(unitSell)}/un na seca!`, 'gold', c.id, {
+                    caption: '🛢️ MONOPÓLIO DA ÁGUA!', captionSub: `${c.fullName} lucra vendendo água estocada a ${fmt(unitSell)}/galão`, captionColor: 'gold', sfx: 'coin'
+                  });
+                }
+              }
+            }
+          } else if (c.strategy === 'private_well') {
+            if (c.waterStock < 600 && c.money >= 1200 && sim.rng() < 0.35) {
+              c.money -= 800; c.waterStock += 75;
+            }
+          } else if (c.strategy === 'water_speculator') {
+            if (c.money > 2500 && sim.rng() < 0.2) { c.money -= 1500; c.investments += 1700; }
+          } else {
+            const cisternChance = st.waterPct < 45 ? 0.045 : (c.isVip ? 0.08 : 0.014);
+            if (c.money > 5200 && (st.waterPct < 82 || c.isVip) && sim.rng() < cisternChance) {
+              c.money -= 4200; st.cisterns++;
+              sim.addCitizenHistory(c, 'Construiu cisterna comunitária após alerta da seca');
+            }
+          }
         }
+        // Quem ficou sem reserva paga carissimo ou sofre com a seca
+        if (st.waterPct <= 25 && !c.knowsRumor && (c.waterStock || 0) <= 0 && c.money > st.waterPrice * 2) {
+          c.money -= st.waterPrice * 2;
+          c.happiness = Math.max(8, c.happiness - 3);
+        }
+        totalStock += (c.waterStock || 0);
       }
+
+      st.hoardedWater = Math.round(totalStock);
+      st.waterPct = Math.max(0, Math.min(100, st.waterPct - (1.55 + extraDrain - saveEffect) + (sim.weather === 'rain' ? 2.4 : 0)));
+      st.waterPrice = Math.round(12 + (100 - st.waterPct) * 4.2);
+
       const wStats = sim.getBeliefStats();
       st.believers = wStats.believers;
       st.doubters = wStats.doubters;
@@ -1359,7 +1449,9 @@
         st.fakeLogSent = true;
         sim.logEvent(`🤡 Boatos na Praça! Moradores espalham que a seca é mentira — ${st.doubters} já duvidam de ${hero.name}!`, 'bad', hero.id);
       }
-      sim.newspaperHeadline = `💧 REPRESA ${Math.round(st.waterPct)}% · ${st.believers} acreditam · ${st.doubters} duvidam (${st.disinformers} mentem) · ${st.cisterns} cisternas`;
+      sim.newspaperHeadline = heroHoarding
+        ? `🛢️ SEGREDO: ${hero.name} estocou ${hero.waterStock || 0} galões · Represa ${Math.round(st.waterPct)}% · Galão ${fmt(st.waterPrice)}`
+        : `💧 REPRESA ${Math.round(st.waterPct)}% · ${st.believers} acreditam · ${st.doubters} duvidam · ${st.cisterns} cisternas`;
       sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(st.waterPct), secondary: st.believers });
     },
     getHUD(sim) {
@@ -1373,7 +1465,8 @@
           { label: 'acreditam nele(a)', val: `${st.believers} / 1.000`, color: '#3ddc84' },
           { label: 'duvidam / céticos', val: `${st.doubters}`, color: '#f6c453' },
           { label: 'espalham mentira', val: `${st.disinformers}`, color: '#ff5c6c' },
-          { label: 'cisternas criadas', val: `${st.cisterns}`, color: '#f6c453' },
+          { label: 'água estocada (priv.)', val: `${(st.hoardedWater || 0).toLocaleString('pt-BR')} gal`, color: '#38bdf8' },
+          { label: 'cisternas públicas', val: `${st.cisterns}`, color: '#f6c453' },
           { label: 'preço do galão', val: fmt(st.waterPrice), color: '#f45ca8' },
           st.waterPct < 25 ? { badge: '🚨 ELE(A) ESTAVA CERTO(A)!', cls: 'alert' } : { badge: '💧 CONVENCENDO A CIDADE', cls: 'law' }
         ],

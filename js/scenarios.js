@@ -795,7 +795,7 @@
   // CENARIO 4: SANDBOX LIVRE
   // =========================================================================
   const sandboxScenario = {
-    id: 'sandbox', badge: 'MINI CIDADE SANDBOX', defaultView: '3d', showLifeBars: false, handlesOwnEconomy: true,
+    id: 'sandbox', badge: 'MINI CIDADE SANDBOX', defaultView: '3d', showLifeBars: false, handlesOwnEconomy: false,
     init(sim) {
       sim.startYear = 2026; sim.year = 2026; sim.month = 0; sim.day = 1; sim.totalYears = 0;
       const pref = sim.citizens[sim.mayorId];
@@ -813,7 +813,6 @@
         if (!c.alive) continue;
         if (isNewYear) c.age++;
         if (c.age >= 18) {
-          c.money = Math.max(0, c.money + (c.employed ? c.salary * (sim.economyIndex / 100) : 250) - c.salary * 0.72);
           if (sim.state.betsAllowed && sim.rng() < 0.08) { const lost = 120 + sim.rng() * 380; c.money = Math.max(0, c.money - lost); if (c.money === 0) c.debt += lost; }
           totalMoney += c.money; totalDebt += c.debt;
         }
@@ -891,7 +890,7 @@
     badge: 'NARRATIVA PERSONALIZADA',
     defaultView: '3d',
     showLifeBars: false,
-    handlesOwnEconomy: true,
+    handlesOwnEconomy: false,
 
     init(sim, options = {}) {
       const cfg = options.customConfig || {
@@ -1041,27 +1040,15 @@
         }
       }
 
-      // 2. Economia mensal do protagonista (decisoes autonomas de objetivo + foco rodam no motor central _applyGoalMonthlyAI)
-      const factor = sim.economyIndex / 100;
-      if (hero.employed) {
-        hero.money += hero.salary * factor;
-      }
-      // Custo de vida basico (reduzido levemente quando em Foco Forte para poupar)
-      const costFactor = hero.goalFocusMode === 'strict' ? 0.36 : 0.45;
-      hero.money = Math.max(0, hero.money - Math.min(hero.salary * costFactor, 2200));
-
-      // Economia da cidade
+      // 2. Economia da cidade (salarios e despesas reais geridos por _stepAutonomousCitizensMonthly)
       let totalMoney = 0, totalDebt = 0;
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear && c !== hero) c.age++;
-        if (c !== hero && c.age >= 18) {
-          c.money = Math.max(0, c.money + (c.employed ? c.salary * factor : 250) - c.salary * 0.72);
-          if (st.betsAllowed && sim.rng() < 0.08) {
-            const lost = 120 + sim.rng() * 380;
-            c.money = Math.max(0, c.money - lost);
-            if (c.money === 0) c.debt += lost;
-          }
+        if (c !== hero && c.age >= 18 && st.betsAllowed && sim.rng() < 0.08) {
+          const lost = 120 + sim.rng() * 380;
+          c.money = Math.max(0, c.money - lost);
+          if (c.money === 0) c.debt += lost;
         }
         totalMoney += c.money + c.investments;
         totalDebt += c.debt;

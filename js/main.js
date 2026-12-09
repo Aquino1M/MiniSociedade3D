@@ -357,8 +357,10 @@
   function renderInspectorData(activeSim, id) {
     const c = activeSim.citizens[id]; if (!c) return;
     $('insp-name').textContent = c.fullName + (c.alive ? '' : ' †');
+    const homeText = c.houseLost ? '⛺ Desabrigado pela enchente' : (c.homeAddress ? `🏠 ${c.homeAddress}` : '🏠 Morador da cidade');
+    const stratText = c.strategyLabel ? ` · 🧠 ${c.strategyLabel}` : '';
     $('insp-meta').textContent = `${c.age} anos · ${c.job} · ${c.socialClass === 'rich' ? 'Rico' : (c.socialClass === 'mid' ? 'Classe Média' : 'Periferia')}`;
-    $('insp-activity').textContent = c.activity || '🚶 Caminhando pela cidade';
+    $('insp-activity').textContent = `${c.activity || '🚶 Caminhando pela cidade'} (${homeText}${stratText})`;
     window.MiniSoc.sprites.drawPortrait($('inspector-avatar'), c.archId);
 
     const compBtn = $('btn-view-company');
@@ -407,10 +409,31 @@
     `).join('');
 
     const rels = [];
+    const homeChip = c.houseLost ? '⛺ Sem casa' : (c.ownsHome ? (c.homeUpgraded ? '🏡 Casa Mobiliada' : '🏡 Casa própria') : '🏠 Aluguel');
+    rels.push(`<span class="rel-chip">${homeChip}</span>`);
+    if (c.vehicle === 'luxury_car') rels.push('<span class="rel-chip" style="border-color:#f6c453;color:#f6c453">🏎️ Carro de Luxo</span>');
+    else if (c.vehicle === 'car') rels.push('<span class="rel-chip" style="border-color:#38bdf8;color:#38bdf8">🚗 Carro</span>');
+    else if (c.vehicle === 'moto') rels.push('<span class="rel-chip" style="border-color:#38bdf8;color:#38bdf8">🏍️ Moto</span>');
+    if (c.hasHealthPlan) rels.push('<span class="rel-chip">🏥 Plano Saúde</span>');
+    if ((c.lastMonthlyCost || 0) > 0) rels.push(`<span class="rel-chip" style="border-color:#f45ca8;color:#f45ca8">💸 Gastos/mês ${formatBRL(c.lastMonthlyCost)}</span>`);
     if (c.partnerId !== null && activeSim.citizens[c.partnerId]) { const p = activeSim.citizens[c.partnerId]; rels.push(`<span class="rel-chip" data-jump="${p.id}">💍 ${p.name}</span>`); }
+    if (c.parentIds && c.parentIds.length) {
+      c.parentIds.slice(0, 2).forEach((pid, idx) => {
+        const par = activeSim.citizens[pid];
+        if (par) rels.push(`<span class="rel-chip" data-jump="${par.id}">${idx === 0 ? '👨' : '👩'} ${par.name}</span>`);
+      });
+    }
+    if (c.childrenIds && c.childrenIds.length) {
+      c.childrenIds.slice(0, 2).forEach(kidId => {
+        const kid = activeSim.citizens[kidId];
+        if (kid) rels.push(`<span class="rel-chip" data-jump="${kid.id}">👶 ${kid.name}</span>`);
+      });
+    } else if (c.children > 0) {
+      rels.push(`<span class="rel-chip">👶 ${c.children} filho(s)</span>`);
+    }
     if (c.bestFriendId !== null && activeSim.citizens[c.bestFriendId]) { const bf = activeSim.citizens[c.bestFriendId]; rels.push(`<span class="rel-chip" data-jump="${bf.id}">🤝 ${bf.name}</span>`); }
-    if (c.children > 0) rels.push(`<span class="rel-chip">👶 ${c.children} filho(s)</span>`);
     if (c.propertiesOwned > 0) rels.push(`<span class="rel-chip">🏢 ${c.propertiesOwned} imóvel(is)</span>`);
+    if ((c.waterStock || 0) > 0) rels.push(`<span class="rel-chip" style="border-color:#38bdf8;color:#38bdf8">🛢️ ${Math.round(c.waterStock)} galões água</span>`);
     if (c.friends.length > 0) rels.push(`<span class="rel-chip">👥 ${c.friends.length} amigos</span>`);
     if (c.rumorStance === 'believer') rels.push(`<span class="rel-chip" style="border-color:#3ddc84;color:#4ade80">✅ Acredita no alerta</span>`);
     else if (c.rumorStance === 'doubter') rels.push(`<span class="rel-chip" style="border-color:#f6c453;color:#f6c453">🤨 Duvida (Cético)</span>`);
@@ -857,7 +880,16 @@
     }));
     $('btn-random-seed').addEventListener('click', () => { $('input-seed').value = Math.floor(1000 + Math.random() * 90000); audio.playClick(); });
     $('btn-menu').addEventListener('click', () => { paused = true; updatePlayBtn(); $('scenario-modal').classList.remove('hidden'); });
-    $('btn-play-pause').addEventListener('click', () => { paused = !paused; updatePlayBtn(); audio.playClick(); });
+    const togglePlayPause = () => {
+      if (paused && sim && sim.finished) {
+        sim.continueEndless();
+        refreshChronicle();
+      }
+      paused = !paused;
+      updatePlayBtn();
+      audio.playClick();
+    };
+    $('btn-play-pause').addEventListener('click', togglePlayPause);
     document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { setSpeed(Number(btn.dataset.speed)); audio.playClick(); }));
     $('btn-view-mode').addEventListener('click', () => { if (!renderer3d) return; const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; audio.playClick(); });
     $('btn-daynight').addEventListener('click', () => { if (!renderer3d) return; renderer3d.dayNightEnabled = !renderer3d.dayNightEnabled; $('btn-daynight').classList.toggle('active', renderer3d.dayNightEnabled); audio.playClick(); });
@@ -895,7 +927,16 @@
     $('btn-run-10x').addEventListener('click', trigger10x); $('btn-summary-10x').addEventListener('click', trigger10x);
     $('btn-summary-export').addEventListener('click', exportReportJSON);
     $('btn-summary-restart').addEventListener('click', () => { const ns = Math.floor(1000 + Math.random() * 90000); $('input-seed').value = ns; startScenario(sim.scenarioId, ns, true, sim.customConfig); });
-    $('btn-summary-close').addEventListener('click', () => $('summary-modal').classList.add('hidden'));
+    const continueFromSummary = () => {
+      $('summary-modal').classList.add('hidden');
+      if (sim && sim.finished) {
+        sim.continueEndless();
+        refreshChronicle();
+      }
+      paused = false;
+      updatePlayBtn();
+    };
+    $('btn-summary-close').addEventListener('click', continueFromSummary);
     $('btn-summary-menu').addEventListener('click', () => { $('summary-modal').classList.add('hidden'); $('scenario-modal').classList.remove('hidden'); });
     const toggleCinema = () => { const on = document.body.classList.toggle('cinema-mode'); $('cinema-hint').classList.toggle('hidden', !on); if (on) setTimeout(() => $('cinema-hint').classList.add('hidden'), 3200); };
     $('btn-cinema').addEventListener('click', toggleCinema);
@@ -1088,7 +1129,7 @@
       }
       if (e.key === 'Escape') {
         $('company-modal').classList.add('hidden');
-        $('summary-modal').classList.add('hidden');
+        if (!$('summary-modal').classList.contains('hidden')) continueFromSummary();
         $('events-drawer').classList.add('hidden');
         if (!$('custom-creator-modal').classList.contains('hidden')) {
           $('custom-creator-modal').classList.add('hidden');
@@ -1098,7 +1139,7 @@
       }
       const tag = document.activeElement ? document.activeElement.tagName : '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') { e.preventDefault(); paused = !paused; updatePlayBtn(); }
+      if (e.code === 'Space') { e.preventDefault(); togglePlayPause(); }
       else if (e.code === 'KeyH') toggleCinema();
       else if (e.code === 'KeyC' && renderer3d) { renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); }
       else if (e.code === 'KeyV' && renderer3d) { const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; }
