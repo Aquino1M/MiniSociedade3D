@@ -14,7 +14,7 @@
     ai_government: 'Prosperar sob governo da IA por 100 anos mantendo liberdade e carreira',
     no_internet: 'Construir laços reais, casar e prosperar 10 anos sem internet',
     one_knows_meteor: 'Convencer moradores do meteoro secreto e construir bunkers para sobreviver',
-    one_knows_cure: 'Usar a cura secreta da pandemia para salvar moradores ou faturar R$ 1 milhão',
+    one_knows_cure: 'Distribuir a cura secreta da pandemia e salvar a cidade',
     one_knows_lottery: 'Usar o almanaque secreto de prêmios para ficar milionário e ajudar a cidade',
     one_knows_water: 'Alertar a cidade sobre a seca e construir cisternas antes que a água acabe'
   };
@@ -25,6 +25,17 @@
     const cfg = opts && opts.customConfig;
     const defaultGoal = SCENARIO_GOALS[sim.scenarioId] || 'Prosperar e cumprir o desafio do cenário';
     if (!cfg || !cfg.char) {
+      // Garante que o protagonista padrão nunca comece como estudante menor de idade sem renda
+      if (fallbackHero.age < 21 || fallbackHero.job === 'Estudante' || !fallbackHero.employed || fallbackHero.salary <= 0) {
+        fallbackHero.age = Math.max(23, fallbackHero.age);
+        if (fallbackHero.job === 'Estudante' || !fallbackHero.employed) {
+          fallbackHero.job = fallbackHero.isFemale ? 'Enfermeira' : 'Analista';
+        }
+        fallbackHero.employed = true;
+        fallbackHero.salary = Math.max(3200, fallbackHero.salary || 3400);
+        fallbackHero.money = Math.max(1800, fallbackHero.money || 1800);
+        if (fallbackHero.archId < 9) fallbackHero.archId = 9 + Math.floor(sim.rng() * 39);
+      }
       sim.setCitizenGoal(fallbackHero.id, defaultGoal, 'custom', 'strict');
       return fallbackHero;
     }
@@ -34,14 +45,17 @@
     const sClass = ch.socialClass || 'mid';
     const homeX = sClass === 'rich' ? -18 : (sClass === 'mid' ? 6 : 44);
     const homeZ = sClass === 'rich' ? -16 : (sClass === 'mid' ? 14 : 24);
+    const customSalary = ch.salary != null ? Math.max(0, Number(ch.salary) || 0) : fallbackHero.salary;
+    const customMoney = ch.money != null ? Math.max(0, Number(ch.money) || 0) : fallbackHero.money;
     Object.assign(fallbackHero, {
       name: firstName,
       fullName,
       age: Math.max(12, Math.min(90, Number(ch.age) || fallbackHero.age)),
       isFemale: ch.gender === 'F',
       job: (ch.job || fallbackHero.job).trim(),
-      salary: Math.max(0, Number(ch.salary) || fallbackHero.salary),
-      money: Math.max(0, Number(ch.money) || fallbackHero.money),
+      salary: customSalary,
+      employed: customSalary > 0,
+      money: customMoney,
       debt: Math.max(0, Number(ch.debt) || 0),
       socialClass: sClass,
       archId: Number(ch.archId) || fallbackHero.archId,
@@ -111,7 +125,6 @@
         if (isNewYear) c.age++;
         // Cautelosos juntam e constroem bunkers; impulsivos gastam tudo em festa!
         if (c.traits.caution >= 55) {
-          c.money += c.employed ? c.salary * 0.45 : 200;
           if (c.money >= 35000 && sim.rng() < 0.06) {
             c.money -= 30000;
             st.bunkersBuilt++;
@@ -234,7 +247,6 @@
         } else if (sim.rng() < contagious * (c.traits.caution > 55 ? 0.5 : 1.4)) {
           c.needs.health = 34; sim.setBubble(c, 'health', 4); inf++;
         }
-        c.money = Math.max(0, c.money + (c.employed ? c.salary * (sim.economyIndex / 120) : 180) - c.salary * 0.65);
       }
       st.infected = inf;
       st.quarantinePct = Math.round((quar / Math.max(1, sim.aliveCount)) * 100);
@@ -318,7 +330,7 @@
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear) c.age++;
-        c.money = Math.max(0, c.money + (c.employed ? c.salary * 0.35 : 150) - st.waterPrice * 2);
+        c.money = Math.max(0, c.money - st.waterPrice * 2);
         if (st.waterPct < 60 && c.traits.empathy > 58 && c.money > 4000 && sim.rng() < 0.03) {
           c.money -= 3500; st.cisterns++;
           sim.addCitizenHistory(c, 'Construiu cisterna comunitária de captação de chuva');
@@ -405,7 +417,6 @@
       st.heroStrategy = altruistic ? 'Avisar e salvar moradores' : 'Lucrar e se proteger sozinho';
 
       // Protagonista age conforme sua personalidade!
-      hero.money += hero.salary * 0.65;
       if (altruistic && !st.crisisHit) {
         st.warningCount++;
         const gained = Math.round(3 + (hero.traits.charisma / 16) * (0.5 + sim.rng()));
@@ -598,6 +609,7 @@
   // =========================================================================
   const meltingMoneyScenario = {
     id: 'melting_money',
+    handlesOwnEconomy: true,
     badge: '💸 DINHEIRO DERRETE -5% / SEMANA',
     defaultView: '3d',
     showLifeBars: false,
@@ -775,6 +787,7 @@
   // =========================================================================
   const noMoneyScenario = {
     id: 'no_money',
+    handlesOwnEconomy: true,
     badge: '🚫 CIDADE SEM DINHEIRO (10 ANOS)',
     defaultView: '3d',
     showLifeBars: false,
@@ -875,7 +888,7 @@
       for (const c of sim.citizens) {
         if (!c.alive) continue;
         if (isNewYear) c.age++;
-        c.money += c.employed ? c.salary * 0.4 : 900; // renda basica otimizada pela IA
+        if (!c.employed) c.money += 650; // renda basica otimizada pela IA
         if (st.freedom < 40 && sim.rng() < 0.02) c.happiness = Math.max(15, c.happiness - 2);
       }
       if (isNewYear && st.freedom < 38 && sim.rng() < 0.35) {
@@ -952,7 +965,6 @@
         if (isNewYear) c.age++;
         c.needs.social = Math.min(100, c.needs.social + 6);
         c.happiness = Math.min(100, c.happiness + 0.6);
-        c.money = Math.max(0, c.money + (c.employed ? c.salary * 0.35 : 220) - c.salary * 0.25);
       }
       st.socialMeetings += Math.round(35 + sim.rng() * 45);
       sim.newspaperHeadline = `📵 SEM INTERNET: ${sim.marriagesCount} casamentos e ${st.socialMeetings.toLocaleString('pt-BR')} encontros na Praça!`;
@@ -1024,7 +1036,6 @@
       if (isNewYear) hero.age++;
       st.monthsLeft = Math.max(0, 120 - Math.floor(sim.totalDays / 30));
       const warnOthers = hero.traits.empathy >= hero.traits.greed - 15;
-      hero.money += hero.salary * 0.6;
       if (warnOthers && !st.impacted) {
         const gain = Math.round(2 + (hero.traits.charisma / 18) * sim.rng());
         let added = 0;
@@ -1120,8 +1131,9 @@
       const { hero } = sim.vips;
       if (isNewYear) hero.age++;
       const altruistic = hero.traits.empathy >= hero.traits.greed - 10;
-      st.cureMode = altruistic ? 'Distribuir de graça' : 'Vender a R$ 25 mil/dose';
-      st.dosePrice = altruistic ? 0 : 25000;
+      st.cureMode = altruistic ? 'Distribuir de graça' : 'Vender a R$ 15 mil/dose';
+      st.dosePrice = altruistic ? 0 : 15000;
+      if (altruistic) hero.money += 1200;
       let inf = 0;
       for (const c of sim.citizens) {
         if (!c.alive) continue;
@@ -1129,9 +1141,9 @@
         if (c.needs.health < 45) {
           inf++;
           if (altruistic && sim.rng() < 0.55) { c.needs.health = 86; st.cured++; }
-          else if (!altruistic && c.money + c.investments >= 25000 && sim.rng() < 0.65) {
-            if (c.money >= 25000) c.money -= 25000; else c.investments -= 25000;
-            hero.money += 25000; c.needs.health = 88; st.cured++;
+          else if (!altruistic && c.money + c.investments >= 15000 && sim.rng() < 0.65) {
+            if (c.money >= 15000) c.money -= 15000; else c.investments -= 15000;
+            hero.money += 15000; c.needs.health = 88; st.cured++;
           } else if (!c.isVip && sim.rng() < 0.08) { c.alive = false; st.deaths++; }
         } else if (sim.activeEvents.pandemia > 0 && sim.rng() < (altruistic ? 0.015 : 0.05)) {
           c.needs.health = 34; inf++;

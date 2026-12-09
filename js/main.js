@@ -610,6 +610,7 @@
       const cfg = collectCustomConfig();
       const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'MinhaNarrativa_MiniSociedade.json'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
 
           const applyConfigToForm = (cfg) => {
@@ -821,6 +822,7 @@
     if (!sim) return;
     const blob = new Blob([JSON.stringify({ scenario: sim.scenarioId, seed: sim.seed, finalDate: sim.getFullDateStr(), totalDays: sim.totalDays, marriages: sim.marriagesCount, births: sim.birthsCount, summary: sim.scenarioDef.getSummary(sim), chronicle: sim.chronicle }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `MiniSociedade_${sim.scenarioId}_seed${sim.seed}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   function captureScreenshotPNG() {
@@ -854,8 +856,8 @@
     $('btn-menu').addEventListener('click', () => { paused = true; updatePlayBtn(); $('scenario-modal').classList.remove('hidden'); });
     $('btn-play-pause').addEventListener('click', () => { paused = !paused; updatePlayBtn(); audio.playClick(); });
     document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { setSpeed(Number(btn.dataset.speed)); audio.playClick(); }));
-    $('btn-view-mode').addEventListener('click', () => { const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; audio.playClick(); });
-    $('btn-daynight').addEventListener('click', () => { renderer3d.dayNightEnabled = !renderer3d.dayNightEnabled; $('btn-daynight').classList.toggle('active', renderer3d.dayNightEnabled); audio.playClick(); });
+    $('btn-view-mode').addEventListener('click', () => { if (!renderer3d) return; const n = renderer3d.viewMode === '3d' ? 'iso' : '3d'; renderer3d.setViewMode(n); $('btn-view-mode').textContent = n === 'iso' ? '📐 Iso' : '🧊 3D'; audio.playClick(); });
+    $('btn-daynight').addEventListener('click', () => { if (!renderer3d) return; renderer3d.dayNightEnabled = !renderer3d.dayNightEnabled; $('btn-daynight').classList.toggle('active', renderer3d.dayNightEnabled); audio.playClick(); });
     $('btn-auto-cam').addEventListener('click', () => { if (!renderer3d) return; renderer3d.autoCam = !renderer3d.autoCam; $('btn-auto-cam').classList.toggle('active', renderer3d.autoCam); audio.playClick(); });
     $('btn-lock-hero').addEventListener('click', () => {
       const s = getActiveSim();
@@ -1070,6 +1072,16 @@
     $('phone-popup').addEventListener('click', () => $('phone-popup').classList.add('hidden'));
 
     window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        $('company-modal').classList.add('hidden');
+        $('summary-modal').classList.add('hidden');
+        $('events-drawer').classList.add('hidden');
+        if (!$('custom-creator-modal').classList.contains('hidden')) {
+          $('custom-creator-modal').classList.add('hidden');
+          if (!sim) $('scenario-modal').classList.remove('hidden');
+        }
+        return;
+      }
       const tag = document.activeElement ? document.activeElement.tagName : '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.code === 'Space') { e.preventDefault(); paused = !paused; updatePlayBtn(); }

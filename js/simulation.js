@@ -1168,10 +1168,20 @@
           c.employed = true;
           c.job = c.educationLevel === 3 ? JOBS_RICH[Math.floor(this.rng() * JOBS_RICH.length)] : JOBS_MID[Math.floor(this.rng() * JOBS_MID.length)];
           c.salary = c.educationLevel === 3 ? 9500 : 3200;
+          c.money += 800;
+          c.archId = 9 + Math.floor(this.rng() * 39);
           const w = assignWorkplace(c.job, this.rng);
           c.workX = w.x; c.workZ = w.z; c.workPlaceName = w.place;
           this.addCitizenHistory(c, `Formou-se na Escola e virou ${c.job}`);
           if (!c.isVip) this._assignRealisticGoal(c);
+        }
+
+        // Pagamento mensal real de salario - custo de vida para todos os adultos (quando o cenario nao gerencia economia propria)
+        if (!(this.scenarioDef && this.scenarioDef.handlesOwnEconomy) && this.scenarioId !== 'no_money' && c.age >= 18) {
+          const factor = this.economyIndex / 100;
+          const gross = c.employed ? c.salary * factor : (c.age >= 65 ? 1450 : 280);
+          const cost = Math.min(gross * 0.55, 2600) + (c.children || 0) * 160;
+          c.money = Math.max(0, c.money + Math.round(gross - cost));
         }
 
         // Moradores desabrigados tentam reconstruir a casa quando juntam reserva
@@ -1257,7 +1267,9 @@
             const bName = bFem ? FIRST_NAMES_F[Math.floor(this.rng() * FIRST_NAMES_F.length)] : FIRST_NAMES_M[Math.floor(this.rng() * FIRST_NAMES_M.length)];
             Object.assign(babySlot, {
               alive: true, name: bName, fullName: `${bName} ${c.fullName.split(' ')[1] || 'Silva'}`,
-              isFemale: bFem, age: 0, job: 'Criança', employed: false, salary: 0, money: 0, debt: 0,
+              isFemale: bFem, age: 0, job: 'Criança', employed: false, salary: 0, money: 0, investments: 0, propertiesOwned: 0, debt: 0, loanSharkDebt: 0,
+              married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, houseLost: false, evicted: false,
+              aiStartup: null, traditionalCompany: null, goalProfile: null, lifeGoalText: '', betAddicted: false,
               socialClass: c.socialClass, homeX: c.homeX, homeZ: c.homeZ, x: c.homeX, z: c.homeZ,
               archId: 48 + Math.floor(this.rng() * 6), history: [`${this.getFullDateStr()}: Nasceu na família de ${c.name}`]
             });

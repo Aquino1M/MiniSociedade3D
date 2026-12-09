@@ -20,11 +20,11 @@
   // CENARIO 1: VOLTOU 10 ANOS NO TEMPO (VIDEO 1)
   // =========================================================================
   const timeTravelScenario = {
-    id: 'time_travel', badge: 'VOLTOU 10 ANOS NO TEMPO', defaultView: '3d', showLifeBars: false,
+    id: 'time_travel', badge: 'VOLTOU 10 ANOS NO TEMPO', defaultView: '3d', showLifeBars: false, handlesOwnEconomy: false,
     init(sim) {
       sim.startYear = 2017; sim.year = 2017; sim.month = 0; sim.day = 1; sim.totalYears = 10;
       const mateus = sim.citizens[0];
-      Object.assign(mateus, { name: 'Mateus', fullName: 'Mateus Oliveira', age: 25, job: 'Garçom num restaurante', salary: 1550, money: 1522, investments: 0, debt: 0, happiness: 55, archId: 0, isVip: true, vipTag: 'MATEUS', vipColor: '#f6c453', x: -8, z: 12, homeX: -14, homeZ: 16, workX: -2, workZ: 4, workPlaceName: 'Restaurante Praça' });
+      Object.assign(mateus, { name: 'Mateus', fullName: 'Mateus Oliveira', age: 25, job: 'Garçom num restaurante', employed: true, salary: 1550, money: 1522, investments: 0, debt: 0, happiness: 55, archId: 0, isVip: true, vipTag: 'MATEUS', vipColor: '#f6c453', x: -8, z: 12, homeX: -14, homeZ: 16, workX: -2, workZ: 4, workPlaceName: 'Restaurante Praça' });
       const teresa = sim.citizens[1];
       Object.assign(teresa, { name: 'Teresa', fullName: 'Teresa Oliveira', age: 48, isFemale: true, job: 'Dona de casa', debt: 11000, archId: 3, isVip: true, vipTag: 'Teresa', vipColor: '#3ddc84', x: -12, z: 14, homeX: -14, homeZ: 16 });
       const diego = sim.citizens[2];
@@ -56,7 +56,10 @@
     stepDay(sim, isNewMonth, isNewYear) {
       if (!isNewMonth) return;
       const st = sim.state, m = st.monthIdx, { mateus, teresa, diego, davi, antonia } = sim.vips;
-      if (isNewYear) { mateus.age++; if (st.momAlive) teresa.age++; diego.age++; }
+      if (isNewYear) {
+        mateus.age++; if (st.momAlive) teresa.age++; diego.age++;
+        for (const c of sim.citizens) if (c.alive && c.id > 2) c.age++;
+      }
 
       let btcPrice = getRealBTCPriceBRL(m);
       if (st.btcDiverged) btcPrice *= 0.42;
@@ -65,7 +68,7 @@
         const magMult = m < 45 ? (1 + (m / 45) * 26.5) : Math.max(0.8, 27.5 * Math.pow(0.945, m - 45));
         st.magaluValue = Math.round(st.magaluShares * magMult);
       }
-      if (!st.quitJob) mateus.money += mateus.salary;
+      if (!st.quitJob && !mateus.employed) mateus.money += mateus.salary;
 
       if (st.antoniaKnows || st.viralFame) {
         const gossipers = sim.citizens.filter(c => c.alive && c.knowsRumor && c.id > 4).length;
@@ -341,7 +344,7 @@
   // CENARIO 2: LIBEREI AS BETS + CIDADE GEMEA (VIDEO 2)
   // =========================================================================
   const betsScenario = {
-    id: 'bets', badge: 'BETS LIBERADAS · 10 ANOS', defaultView: 'iso', showLifeBars: false,
+    id: 'bets', badge: 'BETS LIBERADAS · 10 ANOS', defaultView: 'iso', showLifeBars: false, handlesOwnEconomy: true,
     init(sim, options = {}) {
       sim.startYear = 2026; sim.year = 2026; sim.month = 0; sim.day = 1; sim.totalYears = 10;
       const betsAllowed = !options.isTwin;
@@ -583,7 +586,7 @@
   // CENARIO 3: BANCO DO TEMPO (VIDEO 3, 100 ANOS)
   // =========================================================================
   const timeBankScenario = {
-    id: 'time_bank', badge: 'BANCO DO TEMPO', defaultView: '3d', showLifeBars: true,
+    id: 'time_bank', badge: 'BANCO DO TEMPO', defaultView: '3d', showLifeBars: true, handlesOwnEconomy: true,
     init(sim) {
       sim.startYear = 2026; sim.year = 2026; sim.month = 0; sim.day = 1; sim.totalYears = 100;
       const julia = sim.citizens[0];
@@ -781,7 +784,7 @@
   // CENARIO 4: SANDBOX LIVRE
   // =========================================================================
   const sandboxScenario = {
-    id: 'sandbox', badge: 'MINI CIDADE SANDBOX', defaultView: '3d', showLifeBars: false,
+    id: 'sandbox', badge: 'MINI CIDADE SANDBOX', defaultView: '3d', showLifeBars: false, handlesOwnEconomy: true,
     init(sim) {
       sim.startYear = 2026; sim.year = 2026; sim.month = 0; sim.day = 1; sim.totalYears = 0;
       const pref = sim.citizens[sim.mayorId];
@@ -877,6 +880,7 @@
     badge: 'NARRATIVA PERSONALIZADA',
     defaultView: '3d',
     showLifeBars: false,
+    handlesOwnEconomy: true,
 
     init(sim, options = {}) {
       const cfg = options.customConfig || {
