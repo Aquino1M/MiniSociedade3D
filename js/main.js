@@ -3,6 +3,36 @@
   const { City3DRenderer } = window.MiniSoc;
   const audio = window.MiniSoc.audio;
 
+  window.MiniSoc.logs = window.MiniSoc.logs || [];
+  function logEvent(level, message, details = null) {
+    const entry = { timestamp: new Date().toISOString(), level, message, details };
+    window.MiniSoc.logs.push(entry);
+    if (window.MiniSoc.logs.length > 500) window.MiniSoc.logs.shift();
+    const prefix = `[MiniSoc][${entry.timestamp}][${level}] ${message}`;
+    if (level === 'ERROR') console.error(prefix, details || '');
+    else if (level === 'WARN') console.warn(prefix, details || '');
+    else console.log(prefix, details || '');
+
+    if (window.location && window.location.protocol.startsWith('http')) {
+      try {
+        fetch('/api/log', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(entry),
+          keepalive: true
+        }).catch(() => {});
+      } catch (e) {}
+    }
+  }
+  window.MiniSoc.logEvent = logEvent;
+
+  window.addEventListener('error', (e) => {
+    logEvent('ERROR', `Erro JS: ${e.message}`, { file: e.filename, line: e.lineno, col: e.colno });
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    logEvent('ERROR', 'Promise rejeitada sem tratamento', { reason: String(e.reason) });
+  });
+
   let sim = null, viewingTwin = false, renderer3d = null, paused = false, simSpeed = 1;
   let selectedCitizenId = null, vipCycleIdx = 0, lastHudTime = 0, captionTimer = null, phoneTimer = null, summaryShownForSim = false;
   let chronicleFilter = 'all';
@@ -17,69 +47,96 @@
   const $ = id => document.getElementById(id);
 
   function init() {
-    renderer3d = new City3DRenderer($('canvas-3d'), $('canvas-overlay'));
-    renderer3d.onCanvasClick = (x, y) => {
-      const activeSim = getActiveSim();
-      if (!activeSim) return;
-      const picked = renderer3d.pickCitizenAt(activeSim, x, y);
-      if (picked) { audio.playClick(); openInspector(picked.id); }
-    };
-    renderer3d.onMouseMoveHover = (x, y, isDragging) => {
-      const tt = $('hover-tooltip');
-      const activeSim = getActiveSim();
-      if (isDragging || !activeSim || !$('scenario-modal').classList.contains('hidden') || !$('custom-creator-modal').classList.contains('hidden')) {
-        tt.classList.add('hidden');
-        return;
-      }
-      const picked = renderer3d.pickCitizenAt(activeSim, x, y);
-      if (picked) {
-        $('ht-name').textContent = picked.fullName;
-        $('ht-sub').textContent = `${picked.age} anos · ${picked.job} · ${formatBRL(picked.money + picked.investments)}`;
-        $('ht-act').textContent = picked.activity || '🚶 Caminhando';
-        tt.style.left = Math.min(window.innerWidth - 210, x) + 'px';
-        tt.style.top = Math.min(window.innerHeight - 80, y) + 'px';
-        tt.classList.remove('hidden');
-      } else {
-        tt.classList.add('hidden');
-      }
-    };
+    logEvent('INFO', 'Inicializando Mini Sociedade 3D', {
+      readyState: document.readyState,
+      threeLoaded: typeof THREE !== 'undefined'
+    });
 
-    bindUI();
-    initCustomCreatorUI();
+    // Vincular UI primeiro para garantir que os botoes funcionem mesmo se o 3D falhar
+    try {
+      bindUI();
+      initCustomCreatorUI();
+      logEvent('INFO', 'Eventos de UI vinculados com sucesso');
+    } catch (err) {
+      logEvent('ERROR', 'Falha ao vincular eventos de UI', { error: err.message, stack: err.stack });
+    }
+
+    try {
+      renderer3d = new City3DRenderer($('canvas-3d'), $('canvas-overlay'));
+      renderer3d.onCanvasClick = (x, y) => {
+        const activeSim = getActiveSim();
+        if (!activeSim) return;
+        const picked = renderer3d.pickCitizenAt(activeSim, x, y);
+        if (picked) { audio.playClick(); openInspector(picked.id); }
+      };
+      renderer3d.onMouseMoveHover = (x, y, isDragging) => {
+        const tt = $('hover-tooltip');
+        const activeSim = getActiveSim();
+        if (isDragging || !activeSim || !$('scenario-modal').classList.contains('hidden') || !$('custom-creator-modal').classList.contains('hidden')) {
+          tt.classList.add('hidden');
+          return;
+        }
+        const picked = renderer3d.pickCitizenAt(activeSim, x, y);
+        if (picked) {
+          $('ht-name').textContent = picked.fullName;
+          $('ht-sub').textContent = `${picked.age} anos · ${picked.job} · ${formatBRL(picked.money + picked.investments)}`;
+          $('ht-act').textContent = picked.activity || '🚶 Caminhando';
+          tt.style.left = Math.min(window.innerWidth - 210, x) + 'px';
+          tt.style.top = Math.min(window.innerHeight - 80, y) + 'px';
+          tt.classList.remove('hidden');
+        } else {
+          tt.classList.add('hidden');
+        }
+      };
+      logEvent('INFO', 'Renderizador 3D inicializado');
+    } catch (err) {
+      renderer3d = null;
+      logEvent('ERROR', 'Falha ao inicializar City3DRenderer (WebGL/Three.js)', { error: err.message, stack: err.stack });
+    }
+
     startScenario('time_travel', 2026, false);
     paused = true;
+    updatePlayBtn();
     requestAnimationFrame(loop);
   }
 
   function getActiveSim() { return (!sim) ? null : ((viewingTwin && sim.twin) ? sim.twin : sim); }
 
   function startScenario(scenarioId, seed, hideModal = true, customConfig = null) {
-    viewingTwin = false; summaryShownForSim = false; selectedCitizenId = null; closeInspector();
-    $('summary-modal').classList.add('hidden'); $('events-drawer').classList.add('hidden'); $('hud-twin-indicator').classList.add('hidden');
-    if (customConfig) lastCustomConfig = customConfig;
+    logEvent('INFO', `Iniciando cenario: ${scenarioId}`, { seed, hideModal });
+    try {
+      viewingTwin = false; summaryShownForSim = false; selectedCitizenId = null; closeInspector();
+      $('summary-modal').classList.add('hidden'); $('events-drawer').classList.add('hidden'); $('hud-twin-indicator').classList.add('hidden');
+      if (customConfig) lastCustomConfig = customConfig;
 
-    sim = new CitySimulation(scenarioId, Number(seed) || 2026, { customConfig: scenarioId === 'custom' ? (customConfig || lastCustomConfig) : null });
-    $('hud-scenario-badge').textContent = (scenarioId === 'custom' && sim.customConfig && sim.customConfig.title)
-      ? sim.customConfig.title.toUpperCase().slice(0, 26)
-      : (sim.scenarioDef ? sim.scenarioDef.badge : scenarioId.toUpperCase());
+      sim = new CitySimulation(scenarioId, Number(seed) || 2026, { customConfig: scenarioId === 'custom' ? (customConfig || lastCustomConfig) : null });
+      $('hud-scenario-badge').textContent = (scenarioId === 'custom' && sim.customConfig && sim.customConfig.title)
+        ? sim.customConfig.title.toUpperCase().slice(0, 26)
+        : (sim.scenarioDef ? sim.scenarioDef.badge : scenarioId.toUpperCase());
 
-    const twinBtn = $('btn-twin-toggle');
-    if (sim.twin) { twinBtn.classList.remove('hidden'); twinBtn.classList.remove('active'); }
-    else twinBtn.classList.add('hidden');
+      const twinBtn = $('btn-twin-toggle');
+      if (sim.twin) { twinBtn.classList.remove('hidden'); twinBtn.classList.remove('active'); }
+      else twinBtn.classList.add('hidden');
 
-    const defView = (sim.scenarioDef && sim.scenarioDef.defaultView) || '3d';
-    renderer3d.setViewMode(defView);
-    $('btn-view-mode').textContent = defView === 'iso' ? '📐 Iso' : '🧊 3D';
-    renderer3d.resetOverview();
-    setSpeed(scenarioId === 'time_bank' ? 20 : 5);
+      const defView = (sim.scenarioDef && sim.scenarioDef.defaultView) || '3d';
+      if (renderer3d) {
+        renderer3d.setViewMode(defView);
+        renderer3d.resetOverview();
+      }
+      $('btn-view-mode').textContent = defView === 'iso' ? '📐 Iso' : '🧊 3D';
+      setSpeed(scenarioId === 'time_bank' ? 20 : 5);
 
-    if (hideModal) {
-      $('scenario-modal').classList.add('hidden');
-      $('custom-creator-modal').classList.add('hidden');
-      paused = false;
-      updatePlayBtn();
+      if (hideModal) {
+        $('scenario-modal').classList.add('hidden');
+        $('custom-creator-modal').classList.add('hidden');
+        paused = false;
+        updatePlayBtn();
+      }
+      refreshHUD(); refreshChronicle();
+      logEvent('INFO', `Cenario ${scenarioId} pronto`, { citizens: sim.citizens.length });
+    } catch (err) {
+      logEvent('ERROR', `Erro ao iniciar cenario ${scenarioId}`, { error: err.message, stack: err.stack });
     }
-    refreshHUD(); refreshChronicle();
   }
 
   function setSpeed(spd) { simSpeed = spd; document.querySelectorAll('.speed-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === spd)); }
@@ -111,7 +168,7 @@
     if (cut.sfx === 'coin') audio.playCoin(); else if (cut.sfx === 'alert') audio.playAlert(); else if (cut.sfx === 'fanfare') audio.playFanfare(); else if (cut.sfx === 'pop') audio.playPop(); else if (cut.sfx === 'phone') audio.playPhone();
     if (cut.caption) showImpactCaption(cut.caption, cut.captionSub, cut.captionColor);
     if (cut.phone) showPhonePopup(cut.phone);
-    if (renderer3d.autoCam && !renderer3d.isDragging) {
+    if (renderer3d && renderer3d.autoCam && !renderer3d.isDragging) {
       if (cut.focusCitizenId !== null && cut.focusCitizenId !== undefined) { const c = activeSim.citizens[cut.focusCitizenId]; if (c && c.alive) renderer3d.focusOn(c.x, c.z, 36); }
       else if (cut.focusPos) renderer3d.focusOn(cut.focusPos.x, cut.focusPos.z, 46);
     }
@@ -219,6 +276,7 @@
     }
 
     // Retangulo da camera atual
+    if (!renderer3d) return;
     const cx = ((renderer3d.target.x + 95) / 190) * W;
     const cy = ((renderer3d.target.z + 95) / 190) * H;
     const boxW = Math.max(12, (renderer3d.distance / 190) * W * 0.7);
@@ -242,11 +300,11 @@
   function openInspector(id) {
     const s = getActiveSim(); if (!s) return;
     selectedCitizenId = id;
-    renderer3d.followCitizenId = id;
+    if (renderer3d) renderer3d.followCitizenId = id;
     $('citizen-inspector').classList.remove('hidden');
     renderInspectorData(s, id);
   }
-  function closeInspector() { selectedCitizenId = null; renderer3d.followCitizenId = null; $('citizen-inspector').classList.add('hidden'); }
+  function closeInspector() { selectedCitizenId = null; if (renderer3d) renderer3d.followCitizenId = null; $('citizen-inspector').classList.add('hidden'); }
 
   function renderInspectorData(activeSim, id) {
     const c = activeSim.citizens[id]; if (!c) return;
@@ -418,6 +476,7 @@
     });
 
     const openCreator = () => {
+      logEvent('INFO', 'Abrindo criador de narrativa personalizada');
       paused = true; updatePlayBtn();
       $('scenario-modal').classList.add('hidden');
       $('custom-creator-modal').classList.remove('hidden');
@@ -430,6 +489,7 @@
     });
 
     $('btn-launch-custom').addEventListener('click', () => {
+      logEvent('INFO', 'Botao Iniciar Minha Narrativa clicado');
       const cfg = collectCustomConfig();
       const seed = Number($('input-seed').value) || 2026;
       audio.playFanfare();
@@ -491,7 +551,11 @@
   }
 
   function bindUI() {
-    document.querySelectorAll('.sc-card').forEach(card => card.addEventListener('click', () => { audio.playClick(); startScenario(card.dataset.scenario, Number($('input-seed').value) || 2026, true); }));
+    document.querySelectorAll('.sc-card').forEach(card => card.addEventListener('click', () => {
+      logEvent('INFO', `Cartao de cenario clicado: ${card.dataset.scenario}`);
+      audio.playClick();
+      startScenario(card.dataset.scenario, Number($('input-seed').value) || 2026, true);
+    }));
     $('btn-random-seed').addEventListener('click', () => { $('input-seed').value = Math.floor(1000 + Math.random() * 90000); audio.playClick(); });
     $('btn-menu').addEventListener('click', () => { paused = true; updatePlayBtn(); $('scenario-modal').classList.remove('hidden'); });
     $('btn-play-pause').addEventListener('click', () => { paused = !paused; updatePlayBtn(); audio.playClick(); });
@@ -607,8 +671,12 @@
       for (let i = activeSim.floatingTexts.length - 1; i >= 0; i--) { activeSim.floatingTexts[i].ttl -= dt; if (activeSim.floatingTexts[i].ttl <= 0) activeSim.floatingTexts.splice(i, 1); }
     }
     if (now - lastHudTime > 150) { lastHudTime = now; refreshHUD(); }
-    renderer3d.render(activeSim, dt, paused);
+    if (renderer3d) renderer3d.render(activeSim, dt, paused);
   }
 
-  window.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 })();
