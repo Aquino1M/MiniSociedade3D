@@ -129,7 +129,7 @@
 
       const lockBtn = $('btn-lock-hero');
       const hero = (sim.vips && (sim.vips.hero || sim.vips.mateus)) || null;
-      const shouldAutoLock = !!hero && (!!customConfig || ['custom', 'secret_prophet', 'knows_simulation', 'pyramid_scheme', 'time_travel'].includes(scenarioId));
+      const shouldAutoLock = !!hero && (!!customConfig || ['custom', 'secret_prophet', 'knows_simulation', 'pyramid_scheme', 'time_travel', 'one_knows_meteor', 'one_knows_cure', 'one_knows_lottery', 'one_knows_water'].includes(scenarioId));
       if (hero) {
         lockBtn.classList.remove('hidden');
         lockBtn.classList.toggle('active', shouldAutoLock);
@@ -273,9 +273,13 @@
     const ctx = c.getContext('2d'), W = c.width, H = c.height;
     ctx.clearRect(0, 0, W, H);
 
-    // Fundo gramado + rio leste
-    ctx.fillStyle = '#4f8247'; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#2e8bc0'; ctx.fillRect(W * 0.86, 0, W * 0.14, H);
+    // Fundo gramado (ou seco na seca) + rio leste
+    const waterPct = (activeSim.state && activeSim.state.waterPct !== undefined) ? activeSim.state.waterPct : 100;
+    const impacted = !!(activeSim.state && activeSim.state.impacted);
+    ctx.fillStyle = impacted ? '#4a3b2c' : (waterPct < 35 ? '#8f7d4d' : '#4f8247');
+    ctx.fillRect(0, 0, W, H);
+    const riverW = Math.max(0.01, (waterPct / 100)) * W * 0.14;
+    if (riverW > 1) { ctx.fillStyle = '#2e8bc0'; ctx.fillRect(W - riverW, 0, riverW, H); }
 
     // Ruas principais
     ctx.strokeStyle = '#3b424c'; ctx.lineWidth = 2;
@@ -284,6 +288,20 @@
       const sy = ((r + 95) / 190) * H;
       ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W * 0.86, sy); ctx.stroke();
+    }
+
+    // Agua da enchente invadindo o minimapa em tempo real!
+    if (activeSim.activeEvents && activeSim.activeEvents.enchente > 0) {
+      const edgeX = (activeSim.state && activeSim.state.floodEdgeX !== undefined) ? activeSim.state.floodEdgeX : 18;
+      const fx = Math.max(0, ((edgeX + 95) / 190) * W);
+      ctx.fillStyle = 'rgba(27, 108, 168, 0.78)';
+      ctx.fillRect(fx, 0, W - fx, H);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(fx, 0, 2.5, H);
+    }
+    if (impacted) {
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, W * 0.15, 0, Math.PI * 2); ctx.fill();
     }
 
     // Pontos dos 1.000 moradores

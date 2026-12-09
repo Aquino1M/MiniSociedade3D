@@ -38,7 +38,9 @@
       this.yaw = 0.72; this.desiredYaw = 0.72; this.pitch = 0.62; this.desiredPitch = 0.62;
       this.distance = 86; this.desiredDistance = 86;
       this.keys = {}; this.isDragging = false; this.dragButton = 0; this.lastMouse = { x: 0, y: 0 }; this.dragMoved = 0;
-      this.cars = []; this.streetBulbs = []; this.riverMesh = null; this.floodMesh = null;
+      this.cars = []; this.streetBulbs = []; this.riverMesh = null; this.floodMesh = null; this.floodFoamMesh = null;
+      this.groundMesh = null; this.fountainWater = null; this.meteorMesh = null; this.craterMesh = null; this.plazaRing = null;
+      this.cityBuildings = [];
       this.timeBankTier1 = null; this.timeBankTier2 = null;
       this.buildingMaterials = [];
       this.rainPoints = null;
@@ -76,9 +78,10 @@
     }
 
     _buildTerrainAndHills() {
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), new THREE.MeshLambertMaterial({ color: '#6ea858' }));
-      ground.rotation.x = -Math.PI / 2; ground.position.y = -0.06; ground.receiveShadow = true;
-      this.scene.add(ground);
+      this.groundMat = new THREE.MeshLambertMaterial({ color: '#6ea858' });
+      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), this.groundMat);
+      this.groundMesh.rotation.x = -Math.PI / 2; this.groundMesh.position.y = -0.06; this.groundMesh.receiveShadow = true;
+      this.scene.add(this.groundMesh);
 
       const hillMat1 = new THREE.MeshLambertMaterial({ color: '#5c9449' });
       const hillMat2 = new THREE.MeshLambertMaterial({ color: '#4d7f3e' });
@@ -101,9 +104,23 @@
       this.riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(26, 340), new THREE.MeshLambertMaterial({ color: '#2e8bc0', transparent: true, opacity: 0.88 }));
       this.riverMesh.rotation.x = -Math.PI / 2; this.riverMesh.position.set(92, 0.04, 0); this.scene.add(this.riverMesh);
 
-      this.floodMesh = new THREE.Mesh(new THREE.PlaneGeometry(78, 175), new THREE.MeshLambertMaterial({ color: '#2b7ba8', transparent: true, opacity: 0.68 }));
-      this.floodMesh.rotation.x = -Math.PI / 2; this.floodMesh.position.set(66, -0.5, 0); this.floodMesh.visible = false;
+      // Agua invasora da enchente (cobre de x=floodEdgeX ate o rio leste + frente de onda)
+      this.floodMesh = new THREE.Mesh(new THREE.PlaneGeometry(180, 260), new THREE.MeshLambertMaterial({ color: '#1b6ca8', transparent: true, opacity: 0.78 }));
+      this.floodMesh.rotation.x = -Math.PI / 2; this.floodMesh.position.set(110, -0.8, 0); this.floodMesh.visible = false;
       this.scene.add(this.floodMesh);
+
+      this.floodFoamMesh = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 260), new THREE.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.72 }));
+      this.floodFoamMesh.rotation.x = -Math.PI / 2; this.floodFoamMesh.position.set(20, -0.8, 0); this.floodFoamMesh.visible = false;
+      this.scene.add(this.floodFoamMesh);
+
+      // Meteoro e Cratera de Impacto
+      this.meteorMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(6.5, 1), new THREE.MeshBasicMaterial({ color: '#ff5c26' }));
+      this.meteorMesh.position.set(60, 120, -40); this.meteorMesh.visible = false;
+      this.scene.add(this.meteorMesh);
+
+      this.craterMesh = new THREE.Mesh(new THREE.CircleGeometry(28, 24), new THREE.MeshBasicMaterial({ color: '#451a03', transparent: true, opacity: 0.85 }));
+      this.craterMesh.rotation.x = -Math.PI / 2; this.craterMesh.position.set(0, 0.22, 0); this.craterMesh.visible = false;
+      this.scene.add(this.craterMesh);
     }
 
     _buildRoadsAndBlocks() {
@@ -145,8 +162,13 @@
 
       const fBase = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 0.6, 12), new THREE.MeshLambertMaterial({ color: '#94a3b8' }));
       fBase.position.set(0, 0.45, 3.8); this.scene.add(fBase);
-      const fWater = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.55, 12), new THREE.MeshLambertMaterial({ color: '#38bdf8' }));
-      fWater.position.set(0, 0.54, 3.8); this.scene.add(fWater);
+      this.fountainWater = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.55, 12), new THREE.MeshLambertMaterial({ color: '#38bdf8' }));
+      this.fountainWater.position.set(0, 0.54, 3.8); this.scene.add(this.fountainWater);
+
+      this.plazaRingMat = new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+      this.plazaRing = new THREE.Mesh(new THREE.RingGeometry(7.2, 8.6, 32), this.plazaRingMat);
+      this.plazaRing.rotation.x = -Math.PI / 2; this.plazaRing.position.set(0, 0.24, 0); this.plazaRing.visible = false;
+      this.scene.add(this.plazaRing);
 
       const rng = window.MiniSoc.sim.createRNG(998877);
       const wallColors = ['#e8d8c3','#d9b99b','#e29578','#f2cc8f','#81b29a','#98c1d9','#e5989b','#cbd5e1','#f4a261','#b5c99a'];
@@ -179,15 +201,26 @@
             if (rng() < 0.16) { addTree(x, z, 0.9 + rng() * 0.45); continue; }
             const w = 4.2 + rng() * 2.4, d = 4.2 + rng() * 2.4;
             const h = isPeriferia ? (2.4 + rng() * 2.0) : (isCenter ? (6.5 + rng() * 9.5) : (3.2 + rng() * 4.5));
-            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.buildingMatPairs[Math.floor(rng() * this.buildingMatPairs.length)]);
+            const baseMat = this.buildingMatPairs[Math.floor(rng() * this.buildingMatPairs.length)];
+            const bMat = baseMat.clone();
+            const pairRef = this.buildingMaterials.find(bm => bm.mat === baseMat);
+            if (pairRef) this.buildingMaterials.push({ mat: bMat, dayMap: pairRef.dayMap, nightMap: pairRef.nightMap });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
             body.position.set(x, h / 2 + 0.05, z); body.castShadow = true; body.receiveShadow = true; this.scene.add(body);
+            let roofMesh = null;
             if (h < 6.2) {
-              const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.9, 4), new THREE.MeshLambertMaterial({ color: roofColors[Math.floor(rng() * roofColors.length)] }));
-              roof.position.set(x, h + 0.95, z); roof.rotation.y = Math.PI / 4; roof.castShadow = true; this.scene.add(roof);
+              roofMesh = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.9, 4), new THREE.MeshLambertMaterial({ color: roofColors[Math.floor(rng() * roofColors.length)] }));
+              roofMesh.position.set(x, h + 0.95, z); roofMesh.rotation.y = Math.PI / 4; roofMesh.castShadow = true; this.scene.add(roofMesh);
             } else {
-              const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.45, d * 0.92), new THREE.MeshLambertMaterial({ color: '#475569' }));
-              cap.position.set(x, h + 0.25, z); this.scene.add(cap);
+              roofMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 0.92, 0.45, d * 0.92), new THREE.MeshLambertMaterial({ color: '#475569' }));
+              roofMesh.position.set(x, h + 0.25, z); this.scene.add(roofMesh);
             }
+            this.cityBuildings.push({
+              x, z, h, body, roof: roofMesh, mat: bMat,
+              origBodyY: h / 2 + 0.05,
+              origRoofY: h < 6.2 ? h + 0.95 : h + 0.25,
+              damaged: false
+            });
           }
         }
       }
@@ -514,8 +547,69 @@
         }
 
         const floodActive = sim.activeEvents.enchente > 0;
-        this.floodMesh.visible = floodActive || this.floodMesh.position.y > -0.45;
-        this.floodMesh.position.y += ((floodActive ? 0.42 : -0.5) - this.floodMesh.position.y) * Math.min(1, dt * 2.5);
+        const floodEdgeX = (sim.state && sim.state.floodEdgeX !== undefined) ? sim.state.floodEdgeX : 18;
+        const tNow = performance.now() * 0.0025;
+        this.floodMesh.visible = floodActive || this.floodMesh.position.y > -0.65;
+        this.floodFoamMesh.visible = floodActive;
+        const targetWaterY = floodActive ? (1.28 + Math.sin(tNow) * 0.14) : -0.8;
+        this.floodMesh.position.y += (targetWaterY - this.floodMesh.position.y) * Math.min(1, dt * 3.0);
+        if (floodActive) {
+          this.floodMesh.position.x += ((floodEdgeX + 90) - this.floodMesh.position.x) * Math.min(1, dt * 3.5);
+          this.floodFoamMesh.position.set(floodEdgeX + Math.sin(tNow * 1.8) * 0.8, this.floodMesh.position.y + 0.06, 0);
+        }
+
+        // Efeito real nas casas atingidas pela enchente ou impacto de meteoro
+        const meteorImpacted = !!(sim.state && sim.state.impacted);
+        for (let bi = 0; bi < this.cityBuildings.length; bi++) {
+          const b = this.cityBuildings[bi];
+          const flooded = floodActive && b.x >= floodEdgeX;
+          const hitCrater = meteorImpacted && Math.hypot(b.x, b.z) < 34;
+          const ruin = flooded || hitCrater;
+          if (ruin !== b.damaged) {
+            b.damaged = ruin;
+            b.mat.color.set(ruin ? '#5b6778' : '#ffffff');
+          }
+          const sink = hitCrater ? Math.min(b.h * 0.72, 4.5) : (flooded ? Math.min(b.h * 0.45, 1.4) : 0);
+          b.body.position.y += ((b.origBodyY - sink) - b.body.position.y) * Math.min(1, dt * 3.2);
+          b.roof.position.y += ((b.origRoofY - sink) - b.roof.position.y) * Math.min(1, dt * 3.2);
+          const tilt = hitCrater ? 0.22 : (flooded && b.h < 5.5 ? 0.07 : 0);
+          b.body.rotation.z += (tilt - b.body.rotation.z) * Math.min(1, dt * 3.0);
+          b.roof.rotation.z = b.body.rotation.z;
+        }
+
+        // Seca / Agua Acabando no mapa (rio e fonte secam e chao amarela)
+        const waterPct = (sim.state && sim.state.waterPct !== undefined) ? sim.state.waterPct : 100;
+        const wRatio = Math.max(0.02, Math.min(1, waterPct / 100));
+        this.riverMesh.scale.x = floodActive ? 2.4 : wRatio;
+        this.riverMesh.visible = waterPct > 3 || floodActive;
+        if (this.fountainWater) this.fountainWater.visible = waterPct > 15;
+        if (this.groundMat) {
+          this.groundMat.color.set(meteorImpacted ? '#4a3b2c' : (waterPct < 35 ? '#8f7d4d' : '#6ea858'));
+        }
+
+        // Meteoro descendo no ceu e cratera de impacto
+        const hasMeteor = sim.scenarioId === 'meteor_10y' || sim.scenarioId === 'one_knows_meteor';
+        if (hasMeteor && !meteorImpacted) {
+          const mLeft = (sim.state && sim.state.monthsLeft !== undefined) ? sim.state.monthsLeft : 120;
+          const prog = Math.max(0, Math.min(1, 1 - mLeft / 120));
+          this.meteorMesh.visible = true;
+          this.meteorMesh.position.set(70 * (1 - prog), 125 * (1 - prog) + 6, -45 * (1 - prog));
+          this.meteorMesh.rotation.y += dt * 1.8;
+          this.craterMesh.visible = false;
+        } else {
+          this.meteorMesh.visible = false;
+          this.craterMesh.visible = meteorImpacted;
+        }
+
+        // Anel luminoso na Praca Central para Show ou Protesto
+        const showOn = sim.activeEvents.show > 0;
+        const protOn = sim.activeEvents.protesto > 0;
+        this.plazaRing.visible = showOn || protOn;
+        if (this.plazaRing.visible) {
+          this.plazaRingMat.color.set(showOn ? '#38bdf8' : '#ef4444');
+          const pulse = 1 + Math.sin(tNow * 2.5) * 0.12;
+          this.plazaRing.scale.set(pulse, pulse, 1);
+        }
 
         const showBank = sim.scenarioId === 'time_bank' || !!sim.state.timeBankOpen;
         const tier2 = showBank && sim.state.bankTier >= 2;

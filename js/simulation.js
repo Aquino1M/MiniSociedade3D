@@ -451,7 +451,7 @@
           },
           bettingActive: false, everBet: false, betAddicted: false, betAtRisk: false, betRelapses: 0, betCleanMonths: 0,
           betTotalWagered: 0, betNetResult: 0, referredBy: null, isPromoter: false, promoterCommission: 0, promoterReferrals: 0,
-          evicted: false, divorced: false,
+          evicted: false, houseLost: false, divorced: false,
 
           x: startPos.x, z: startPos.z,
           homeX: home.x, homeZ: home.z,
@@ -615,6 +615,14 @@
       const isWorkHours = (h >= 8.0 + c.wakeOffset * 0.4) && (h <= 17.0);
       const isLunchTime = (h >= 12.0) && (h <= 13.4);
 
+      if (this.activeEvents.enchente > 0 && c.x >= ((this.state && this.state.floodEdgeX !== undefined ? this.state.floodEdgeX : 18) - 2)) {
+        c.goalState = 'flee_flood';
+        c.activity = '🌊 Fugindo da enchente!';
+        c.targetX = -34 + (this.rng() * 20 - 10);
+        c.targetZ = (this.rng() * 44 - 22);
+        return;
+      }
+
       if (c.needs.health < 45) {
         c.goalState = 'hospital';
         c.activity = '🏥 Indo ao Hospital se tratar';
@@ -625,7 +633,7 @@
 
       if (isNight || c.needs.energy < 18) {
         c.goalState = 'sleep';
-        c.activity = '💤 Descansando em casa';
+        c.activity = c.houseLost ? '⛺ Abrigo temporário (sem casa)' : '💤 Descansando em casa';
         c.targetX = c.homeX + (this.rng() * 2 - 1);
         c.targetZ = c.homeZ + (this.rng() * 2 - 1);
         return;
@@ -1022,9 +1030,27 @@
         }
       }
 
+      // Enchente continua causando danos enquanto agua invade a cidade
+      if (this.activeEvents.enchente > 0) {
+        const edgeX = this.state && this.state.floodEdgeX !== undefined ? this.state.floodEdgeX : 18;
+        for (const c of this.citizens) {
+          if (!c.alive) continue;
+          if (c.x >= edgeX) {
+            c.needs.health = Math.max(10, c.needs.health - 12);
+            c.happiness = Math.max(5, c.happiness - 6);
+            if (!c.isVip && c.needs.health < 25 && this.rng() < 0.08) {
+              c.alive = false;
+              this.state.floodDeaths = (this.state.floodDeaths || 0) + 1;
+            }
+          }
+        }
+      } else if (this.state && this.state.floodEdgeX !== undefined && this.state.floodEdgeX < 95) {
+        this.state.floodEdgeX = 95;
+      }
+
       // Atualiza manchete automatica da Gazeta da Cidade
       if (this.activeEvents.pandemia > 0) this.newspaperHeadline = '🦠 EMERGÊNCIA: Cidade enfrenta pandemia e comércio reduz ritmo';
-      else if (this.activeEvents.enchente > 0) this.newspaperHeadline = '🌊 ALERTA: Rio transborda após tempestade na zona leste';
+      else if (this.activeEvents.enchente > 0) this.newspaperHeadline = `🌊 ENCHENTE: ${this.state.floodHomeless || 0} desabrigados · ${this.state.floodDeaths || 0} vítimas fatais`;
       else if (this.unemploymentPct > 15) this.newspaperHeadline = `📉 CRISE: Desemprego atinge ${this.unemploymentPct}% dos adultos`;
       else if (this.economyIndex >= 112) this.newspaperHeadline = `🚀 PROSPERIDADE: Economia em alta (${Math.round(this.economyIndex)}%) gera novas vagas`;
       else this.newspaperHeadline = `🏙️ COTIDIANO: ${this.marriagesCount} casamentos e ${this.birthsCount} nascimentos registrados`;
@@ -1724,12 +1750,68 @@
           phone: { header: 'NOTÍCIAS URGENTES', headerClass: 'red', big: '🦠 PANDEMIA', sub: 'Escolas e comércios fecham em toda a cidade. Fiquem em casa!', btn: 'ENTENDIDO' }
         });
       } else if (evtId === 'enchente') {
-        this.activeEvents.enchente = 5; this.weather = 'storm'; let affected = 0;
-        for (const c of alive) { if (c.homeX > 28) { affected++; c.money = Math.max(0, c.money - 1800); c.happiness = Math.max(10, c.happiness - 18); this.setBubble(c, 'warn', 6); } }
-        this.logEvent(`🌊 Tempestade e enchente! Rio transborda e alaga casas de ${affected} moradores.`, 'bad', null, {
-          caption: '🌊 ENCHENTE NO RIO', captionSub: `${Math.max(32, Math.round(affected / 3))} casas alagadas na margem leste`, captionColor: 'cyan',
-          focusPos: { x: 48, z: 12 }, sfx: 'alert'
-        });
+        const prevEdge = (this.state.floodEdgeX !== undefined && this.activeEvents.enchente > 0) ? this.state.floodEdgeX : 42;
+        const edgeX = Math.max(-18, prevEdge - 24); // Primeira onda invade ate x=18; novas ondas ate x=-18!
+        this.activeEvents.enchente = 6;
+        this.weather = 'storm';
+        this.state.floodEdgeX = edgeX;
+        let lostHomes = 0, deaths = 0, affected = 0;
+
+        for (const c of alive) {
+          const inZone = c.homeX >= edgeX || c.x >= edgeX;
+          if (!inZone) continue;
+          affected++;
+          const deep = c.x >= edgeX + 10 || c.homeX >= edgeX + 10;
+          const drownChance = c.isVip ? 0 : (deep ? (c.age > 55 || c.needs.health < 55 ? 0.26 : 0.14) : 0.05);
+          if (this.rng() < drownChance) {
+            c.alive = false;
+            c.houseLost = true;
+            deaths++;
+            continue;
+          }
+          if (!c.houseLost && c.homeX >= edgeX) {
+            c.houseLost = true;
+            c.evicted = true;
+            c.propertiesOwned = Math.max(0, c.propertiesOwned - 1);
+            // Move morador desabrigado para abrigo no setor oeste (Escola/Centro alto)
+            c.homeX = -36 + (this.rng() * 14 - 7);
+            c.homeZ = (this.rng() * 24 - 12);
+            lostHomes++;
+            this.addCitizenHistory(c, '🌊 Perdeu a casa na enchente e foi para abrigo');
+          }
+          c.money = Math.max(0, c.money - (deep ? 2800 : 1400));
+          c.debt += 1800;
+          c.happiness = Math.max(8, c.happiness - 24);
+          c.needs.health = Math.max(20, c.needs.health - 18);
+          c.targetX = -34 + (this.rng() * 20 - 10);
+          c.targetZ = (this.rng() * 42 - 21);
+          c.waitTimer = 0;
+          c.activity = '🌊 Fugindo da enchente!';
+          this.setBubble(c, 'warn', 6);
+        }
+
+        this.state.floodDeaths = (this.state.floodDeaths || 0) + deaths;
+        this.state.floodHomeless = (this.state.floodHomeless || 0) + lostHomes;
+        this.economyIndex = Math.max(45, this.economyIndex - 9);
+        this.spawnFloatText(Math.max(12, edgeX + 16), 0, `🌊 ${lostHomes} CASAS PERDIDAS · ${deaths} MORTOS`, '#38bdf8');
+        this.logEvent(
+          `🌊 ENCHENTE INVADE A CIDADE! Água avançou até X=${edgeX}: ${lostHomes} moradores perderam suas casas e ${deaths} morreram!`,
+          'bad', null,
+          {
+            caption: '🌊 ÁGUA INVADIU A CIDADE!',
+            captionSub: `${lostHomes} casas perdidas · ${deaths} mortes · ${affected} atingidos`,
+            captionColor: 'cyan',
+            focusPos: { x: Math.max(8, edgeX + 16), z: 0 },
+            sfx: 'alert',
+            phone: {
+              header: '🚨 EMERGÊNCIA · ENCHENTE',
+              headerClass: 'red',
+              big: `${lostHomes} DESABRIGADOS`,
+              sub: `Rio transbordou! ${deaths} mortes confirmadas. Moradores fogem para a zona oeste.`,
+              btn: 'ACOMPANHAR'
+            }
+          }
+        );
       } else if (evtId === 'greve') {
         this.activeEvents.greve = 4; this.economyIndex = Math.max(60, this.economyIndex - 9);
         for (const c of alive) { c.happiness = Math.max(15, c.happiness - 8); if (this.rng() < 0.12) this.setBubble(c, 'warn', 5); }

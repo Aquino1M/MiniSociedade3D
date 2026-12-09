@@ -975,6 +975,355 @@
     aggregateMonteCarlo: makeBasicMonteCarlo('SEM INTERNET', '#38bdf8')
   };
 
+  // =========================================================================
+  // 11. SÓ 1 PESSOA SABE DO METEORO (SEGREDO DE ESTADO)
+  // =========================================================================
+  const oneKnowsMeteorScenario = {
+    id: 'one_knows_meteor',
+    badge: '☄️ SÓ 1 PESSOA SABE DO METEORO',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `☄️ ${hero.name.toUpperCase()}`, vipColor: '#ff5c6c', knowsRumor: true });
+      sim.vips = { hero };
+      sim.state = { monthsLeft: 120, believers: 1, bunkersBuilt: 0, bunkerCapacity: 12, impacted: false, survivors: 1000 };
+      sim.addCitizenHistory(hero, 'Descobriu arquivo secreto: meteoro cairá em 2036!');
+      sim.logEvent(`☄️ SEGREDO: APENAS ${hero.fullName} descobriu que um meteoro atingirá a cidade em 2036! Vão acreditar antes do impacto?`, 'bad', hero.id, {
+        caption: '☄️ SÓ 1 PESSOA SABE DO METEORO!', captionSub: `${hero.fullName} tenta alertar ou construir abrigo secreto`, captionColor: 'red', sfx: 'alert'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      st.monthsLeft = Math.max(0, 120 - Math.floor(sim.totalDays / 30));
+      const warnOthers = hero.traits.empathy >= hero.traits.greed - 15;
+      hero.money += hero.salary * 0.6;
+      if (warnOthers && !st.impacted) {
+        const gain = Math.round(2 + (hero.traits.charisma / 18) * sim.rng());
+        let added = 0;
+        for (const c of sim.citizens) {
+          if (!c.alive || c.knowsRumor) continue;
+          if (sim.rng() < 0.03) {
+            c.knowsRumor = true;
+            if (c.money > 18000 && sim.rng() < 0.15) { c.money -= 15000; st.bunkersBuilt++; st.bunkerCapacity += 14; c.propertiesOwned++; }
+            added++; if (added >= gain) break;
+          }
+        }
+      } else if (hero.money > 25000 && sim.rng() < 0.15) {
+        hero.money -= 20000; st.bunkersBuilt++; st.bunkerCapacity += 8; hero.propertiesOwned++;
+      }
+      st.believers = sim.citizens.filter(c => c.alive && c.knowsRumor).length;
+      for (const c of sim.citizens) if (c.alive && isNewYear && c !== hero) c.age++;
+      if (st.monthsLeft === 0 && !st.impacted) {
+        st.impacted = true;
+        const safeCap = Math.min(sim.aliveCount, Math.max(20, st.bunkerCapacity));
+        let saved = 0;
+        const ordered = [...sim.citizens].filter(c => c.alive).sort((a, b) => (b.isVip ? 1e9 : (b.knowsRumor ? 1e5 : 0)) - (a.isVip ? 1e9 : (a.knowsRumor ? 1e5 : 0)));
+        for (const c of ordered) { if (saved < safeCap) saved++; else c.alive = false; }
+        st.survivors = saved;
+        sim.logEvent(`💥 O METEORO CAIU! ${saved} sobreviveram graças aos avisos e bunkers de ${hero.fullName}!`, 'gold', hero.id, {
+          caption: `💥 IMPACTO! ${saved} SALVOS`, captionSub: `${st.bunkersBuilt} bunkers secretos salvaram quem acreditou`, captionColor: 'red', sfx: 'alert'
+        });
+      }
+      sim.newspaperHeadline = st.impacted ? `💥 PÓS-METEORO: ${st.survivors} sobreviventes` : `☄️ BOATO SECRETO: ${st.believers} acreditam em ${hero.name} (${st.bunkerCapacity} vagas)`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.believers, secondary: st.bunkerCapacity });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: st.monthsLeft > 0 ? `${Math.ceil(st.monthsLeft / 12)} ANOS` : 'IMPACTO!',
+        dateSub: `SEGREDO DO METEORO · ${sim.vips.hero.name.toUpperCase()}`,
+        rightTitle: '1 PESSOA SABE (METEORO)',
+        rightRows: [
+          { label: 'acreditam nele(a)', val: `${st.believers} / 1.000`, color: '#38bdf8' },
+          { label: 'bunkers secretos', val: `${st.bunkersBuilt} (${st.bunkerCapacity} vagas)`, color: '#3ddc84' },
+          { label: 'vivos', val: `${sim.aliveCount}`, color: '#f6c453' },
+          st.impacted ? { badge: `💥 IMPACTO OCORREU (${st.survivors} SALVOS)`, cls: 'alert' } : { badge: '☄️ METEORO EM ROTA SECRETA', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'ACREDITARAM', val: `${st.believers}`, sub: 'sabem do segredo', cls: 'blue' },
+          { title: 'VAGAS BUNKER', val: `${st.bunkerCapacity}`, sub: `${st.bunkersBuilt} bunkers`, cls: 'green' },
+          { title: 'CONTAGEM', val: `${st.monthsLeft}m`, sub: 'até 2036', cls: st.monthsLeft <= 24 ? 'red' : 'gold' },
+          { title: 'VIVOS', val: `${sim.aliveCount}`, sub: sim.vips.hero.name, cls: 'pink' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${sim.vips.hero.fullName} avisou ${st.believers} e salvou ${st.survivors} do meteoro!`,
+        subtitle: 'SÓ 1 PESSOA SABE DO METEORO (10 ANOS)',
+        metricA: st.survivors, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'SOBREVIVENTES', val: `${st.survivors}`, sub: 'salvos nos bunkers', color: '#3ddc84' },
+          { lbl: 'ACREDITARAM', val: `${st.believers}`, sub: 'convencidos', color: '#38bdf8' },
+          { lbl: 'BUNKERS', val: `${st.bunkersBuilt}`, sub: `${st.bunkerCapacity} vagas`, color: '#f6c453' },
+          { lbl: 'HERÓI', val: sim.vips.hero.alive ? 'VIVO' : 'PERECEU', sub: sim.vips.hero.fullName, color: '#f45ca8' }
+        ],
+        notes: `Apenas ${sim.vips.hero.fullName} sabia do meteoro de 2036 e conseguiu ${st.bunkerCapacity} vagas seguras.`,
+        chartLabel: 'Pessoas Convencidas Antes do Impacto', chartColor: '#ff5c6c', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SÓ 1 SABE METEORO', '#ff5c6c')
+  };
+
+  // =========================================================================
+  // 12. SÓ 1 PESSOA TEM A CURA (NA PANDEMIA)
+  // =========================================================================
+  const oneKnowsCureScenario = {
+    id: 'one_knows_cure',
+    badge: '💊 SÓ 1 PESSOA TEM A CURA',
+    defaultView: '3d',
+    showLifeBars: true,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `💊 ${hero.name.toUpperCase()}`, vipColor: '#3ddc84', knowsRumor: true });
+      sim.vips = { hero };
+      sim.activeEvents.pandemia = 20;
+      for (let i = 1; i <= 25; i++) sim.citizens[i].needs.health = 34;
+      sim.state = { cured: 0, deaths: 0, infected: 25, cureMode: 'gratis', dosePrice: 0 };
+      sim.logEvent(`💊 DILEMA NA PANDEMIA: APENAS ${hero.fullName} descobriu a fórmula da cura! Vai doar de graça ou vender caro?`, 'gold', hero.id, {
+        caption: '💊 SÓ 1 PESSOA TEM A CURA!', captionSub: `${hero.fullName} decide entre salvar todos ou lucrar milhões`, captionColor: 'green', sfx: 'fanfare'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      const altruistic = hero.traits.empathy >= hero.traits.greed - 10;
+      st.cureMode = altruistic ? 'Distribuir de graça' : 'Vender a R$ 25 mil/dose';
+      st.dosePrice = altruistic ? 0 : 25000;
+      let inf = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear && c !== hero) c.age++;
+        if (c.needs.health < 45) {
+          inf++;
+          if (altruistic && sim.rng() < 0.55) { c.needs.health = 86; st.cured++; }
+          else if (!altruistic && c.money + c.investments >= 25000 && sim.rng() < 0.65) {
+            if (c.money >= 25000) c.money -= 25000; else c.investments -= 25000;
+            hero.money += 25000; c.needs.health = 88; st.cured++;
+          } else if (!c.isVip && sim.rng() < 0.08) { c.alive = false; st.deaths++; }
+        } else if (sim.activeEvents.pandemia > 0 && sim.rng() < (altruistic ? 0.015 : 0.05)) {
+          c.needs.health = 34; inf++;
+        }
+      }
+      st.infected = inf;
+      if (altruistic && sim.totalDays > 540) sim.activeEvents.pandemia = 0;
+      sim.newspaperHeadline = `💊 CURA ÚNICA: ${hero.name} (${st.cureMode}) · ${st.cured} curados · ${st.deaths} óbitos`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: st.cured, secondary: st.deaths });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: `${hero.name.toUpperCase()} · DETENTOR DA CURA`,
+        rightTitle: 'MONOPÓLIO DA CURA',
+        rightRows: [
+          { label: 'decisão da IA', val: st.cureMode.slice(0, 22), color: '#3ddc84' },
+          { label: 'pessoas curadas', val: `${st.cured}`, color: '#38bdf8' },
+          { label: 'óbitos', val: `${st.deaths}`, color: '#ff5c6c' },
+          { label: 'fortuna do herói', val: fmt(hero.money + hero.investments), color: '#f6c453' },
+          { badge: st.dosePrice === 0 ? '❤️ CURA GRATUITA PARA TODOS' : '💰 VENDENDO DOSES A R$ 25 MIL', cls: st.dosePrice === 0 ? 'law' : 'gold' }
+        ],
+        kpis: [
+          { title: 'CURADOS', val: `${st.cured}`, sub: st.cureMode.split(' ')[0], cls: 'green' },
+          { title: 'INFECTADOS', val: `${st.infected}`, sub: `${st.deaths} óbitos`, cls: 'red' },
+          { title: 'PATRIMÔNIO', val: fmt(hero.money + hero.investments), sub: hero.name, cls: 'gold' },
+          { title: 'VIVOS', val: `${sim.aliveCount}`, sub: `moral ${sim.avgHappiness}/100`, cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${sim.vips.hero.fullName}: ${st.cured} curados (${st.cureMode}) e ${st.deaths} óbitos!`,
+        subtitle: 'SÓ 1 PESSOA TEM A CURA (10 ANOS)',
+        metricA: st.cured, happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'CURADOS', val: `${st.cured}`, sub: st.cureMode, color: '#3ddc84' },
+          { lbl: 'ÓBITOS', val: `${st.deaths}`, sub: 'sem acesso à cura', color: '#ff5c6c' },
+          { lbl: 'FORTUNA', val: fmt(sim.vips.hero.money + sim.vips.hero.investments), sub: sim.vips.hero.fullName, color: '#f6c453' },
+          { lbl: 'VIVOS', val: `${sim.aliveCount}`, sub: 'população final', color: '#38bdf8' }
+        ],
+        notes: `Detentor exclusivo da cura, ${sim.vips.hero.fullName} optou por "${st.cureMode}".`,
+        chartLabel: 'Pessoas Curadas ao Longo da Pandemia', chartColor: '#3ddc84', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SÓ 1 TEM A CURA', '#3ddc84')
+  };
+
+  // =========================================================================
+  // 13. SÓ 1 PESSOA SABE OS NÚMEROS DA LOTERIA & MERCADO (ALMANAQUE)
+  // =========================================================================
+  const oneKnowsLotteryScenario = {
+    id: 'one_knows_lottery',
+    badge: '🎟️ SÓ 1 PESSOA SABE OS NÚMEROS',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `🎟️ ${hero.name.toUpperCase()}`, vipColor: '#f6c453', knowsRumor: true });
+      sim.vips = { hero };
+      sim.state = { jackpotsWon: 0, donated: 0, startMoney: hero.money };
+      sim.logEvent(`🎟️ ALMANAQUE SECRETO: ${hero.fullName} tem os números premiados e cotações exatas dos próximos 10 anos!`, 'gold', hero.id, {
+        caption: '🎟️ SÓ 1 PESSOA SABE OS NÚMEROS!', captionSub: `${hero.fullName} começa com ${fmt(hero.money)} e um almanaque do futuro`, captionColor: 'gold', sfx: 'coin'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) {
+        hero.age++;
+        if (st.jackpotsWon < 5 && sim.rng() < 0.55) {
+          const prize = 250000 + Math.round(sim.rng() * 550000);
+          hero.money += prize; st.jackpotsWon++;
+          hero.celebrateTimer = 3.5; sim.setBubble(hero, 'money', 5);
+          sim.spawnFloatText(hero.x, hero.z, `+${fmt(prize)} 🎟️`, '#ffe14d');
+          sim.logEvent(`🎟️ ${hero.fullName} acertou mais um prêmio milionário (${fmt(prize)}) usando seu almanaque!`, 'gold', hero.id);
+        }
+      }
+      hero.investments = Math.round(hero.investments * 1.028);
+      if (hero.money > 120000) { const inv = Math.round(hero.money * 0.4); hero.money -= inv; hero.investments += inv; }
+      if (hero.traits.empathy > 60 && hero.money > 40000 && sim.rng() < 0.25) {
+        hero.money -= 15000; st.donated += 15000;
+        const poor = sim.citizens.filter(c => c.alive && c.socialClass === 'poor');
+        for (let i = 0; i < Math.min(10, poor.length); i++) poor[i].money += 1500;
+      }
+      for (const c of sim.citizens) if (c.alive && isNewYear && c !== hero) c.age++;
+      sim.newspaperHeadline = `🎟️ SORTUDO MISTERIOSO: ${hero.fullName} já ganhou ${st.jackpotsWon}x (${fmt(hero.money + hero.investments)})`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(hero.money + hero.investments), secondary: st.donated });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      const net = Math.round(hero.money + hero.investments + hero.propertiesOwned * 90000);
+      return {
+        dateMain: sim.getDateLabel(),
+        dateSub: `${hero.fullName.toUpperCase()} · ALMANAQUE SECRETO`,
+        rightTitle: 'ALMANAQUE DO FUTURO',
+        rightRows: [
+          { label: 'patrimônio total', val: fmt(net), color: '#4ade80' },
+          { label: 'prêmios acertados', val: `${st.jackpotsWon}x`, color: '#f6c453' },
+          { label: 'doado à cidade', val: fmt(st.donated), color: '#f45ca8' },
+          { badge: '🎟️ SÓ ELE(A) SABE OS RESULTADOS', cls: 'gold' }
+        ],
+        kpis: [
+          { title: 'PATRIMÔNIO', val: fmt(net), sub: `era ${fmt(st.startMoney)}`, cls: 'gold' },
+          { title: 'PRÊMIOS', val: `${st.jackpotsWon}`, sub: 'bilhetes premiados', cls: 'green' },
+          { title: 'DOAÇÕES', val: fmt(st.donated), sub: 'ajuda à periferia', cls: 'pink' },
+          { title: 'FELICIDADE', val: `${hero.happiness}/100`, sub: hero.name, cls: 'blue' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      const { hero } = sim.vips;
+      const net = Math.round(hero.money + hero.investments);
+      return {
+        headline: `${hero.fullName} acertou ${st.jackpotsWon} prêmios e chegou a ${fmt(net)}!`,
+        subtitle: 'SÓ 1 PESSOA SABE OS NÚMEROS (10 ANOS)',
+        metricA: net, happiness: hero.happiness,
+        kpis: [
+          { lbl: 'PATRIMÔNIO FINAL', val: fmt(net), sub: `começou com ${fmt(st.startMoney)}`, color: '#f6c453' },
+          { lbl: 'PRÊMIOS ACERTADOS', val: `${st.jackpotsWon}x`, sub: 'com almanaque', color: '#3ddc84' },
+          { lbl: 'DOADO À CIDADE', val: fmt(st.donated), sub: 'filantropia', color: '#f45ca8' },
+          { lbl: 'MORAL CIDADE', val: `${sim.avgHappiness}/100`, sub: `${sim.aliveCount} vivos`, color: '#38bdf8' }
+        ],
+        notes: `${hero.fullName} usou o almanaque secreto e doou ${fmt(st.donated)} para moradores carentes.`,
+        chartLabel: 'Crescimento do Patrimônio com o Almanaque', chartColor: '#f6c453', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SÓ 1 SABE LOTERIA', '#f6c453')
+  };
+
+  // =========================================================================
+  // 14. SÓ 1 PESSOA SABE QUE A ÁGUA VAI ACABAR
+  // =========================================================================
+  const oneKnowsWaterScenario = {
+    id: 'one_knows_water',
+    badge: '💧 SÓ 1 SABE QUE A ÁGUA ACABA',
+    defaultView: '3d',
+    showLifeBars: false,
+    init(sim, opts) {
+      sim.startYear = 2026; sim.year = 2026; sim.totalYears = 10;
+      const hero = applyCustomHeroIfProvided(sim, sim.citizens[0], opts);
+      Object.assign(hero, { isVip: true, vipTag: `💧 ${hero.name.toUpperCase()}`, vipColor: '#38bdf8', knowsRumor: true });
+      sim.vips = { hero };
+      sim.state = { waterPct: 100, believers: 1, cisterns: 0, waterPrice: 12 };
+      sim.logEvent(`💧 ALERTA SILENCIOSO: APENAS ${hero.fullName} descobriu um vazamento que secará a represa! Todos duvidam até a água cair!`, 'gold', hero.id, {
+        caption: '💧 SÓ 1 SABE DA SECA!', captionSub: `${hero.fullName} tenta construir cisternas antes da represa zerar`, captionColor: 'cyan', sfx: 'alert'
+      });
+    },
+    stepDay(sim, isNewMonth, isNewYear) {
+      if (!isNewMonth) return;
+      const st = sim.state;
+      const { hero } = sim.vips;
+      if (isNewYear) hero.age++;
+      const saveEffect = Math.min(1.25, st.cisterns * 0.03);
+      st.waterPct = Math.max(0, Math.min(100, st.waterPct - (1.55 - saveEffect) + (sim.weather === 'rain' ? 2.4 : 0)));
+      st.waterPrice = Math.round(12 + (100 - st.waterPct) * 3.6);
+      const gain = Math.round(2 + (hero.traits.charisma / 22) * (st.waterPct < 60 ? 2 : 0.7));
+      let added = 0;
+      for (const c of sim.citizens) {
+        if (!c.alive) continue;
+        if (isNewYear && c !== hero) c.age++;
+        if (!c.knowsRumor && sim.rng() < 0.025 && added < gain) { c.knowsRumor = true; added++; }
+        if (c.knowsRumor && c.money > 3500 && sim.rng() < 0.05) { c.money -= 3000; st.cisterns++; }
+      }
+      st.believers = sim.citizens.filter(c => c.alive && c.knowsRumor).length;
+      sim.newspaperHeadline = `💧 REPRESA ${Math.round(st.waterPct)}% · ${st.believers} acreditam em ${hero.name} · ${st.cisterns} cisternas`;
+      sim.historySeries.push({ label: sim.getFullDateStr(), primary: Math.round(st.waterPct), secondary: st.believers });
+    },
+    getHUD(sim) {
+      const st = sim.state;
+      return {
+        dateMain: `${Math.round(st.waterPct)}% ÁGUA`,
+        dateSub: `${sim.vips.hero.name.toUpperCase()} · ALERTA DA SECA`,
+        rightTitle: '1 PESSOA SABE (ÁGUA)',
+        rightRows: [
+          { label: 'nível da represa', val: `${Math.round(st.waterPct)}%`, color: st.waterPct < 30 ? '#ff5c6c' : '#38bdf8' },
+          { label: 'acreditam nele(a)', val: `${st.believers} / 1.000`, color: '#3ddc84' },
+          { label: 'cisternas criadas', val: `${st.cisterns}`, color: '#f6c453' },
+          { label: 'preço do galão', val: fmt(st.waterPrice), color: '#f45ca8' },
+          st.waterPct < 25 ? { badge: '🚨 ELE(A) ESTAVA CERTO(A)!', cls: 'alert' } : { badge: '💧 CONVENCENDO A CIDADE', cls: 'law' }
+        ],
+        kpis: [
+          { title: 'REPRESA', val: `${Math.round(st.waterPct)}%`, sub: 'nível real', cls: st.waterPct < 30 ? 'red' : 'blue' },
+          { title: 'ACREDITARAM', val: `${st.believers}`, sub: 'apoiadores', cls: 'green' },
+          { title: 'CISTERNAS', val: `${st.cisterns}`, sub: 'captação', cls: 'gold' },
+          { title: 'GALÃO', val: fmt(st.waterPrice), sub: 'preço atual', cls: 'pink' }
+        ]
+      };
+    },
+    getSummary(sim) {
+      const st = sim.state;
+      return {
+        headline: `${sim.vips.hero.fullName} convenceu ${st.believers} e salvou ${Math.round(st.waterPct)}% da represa!`,
+        subtitle: 'SÓ 1 PESSOA SABE QUE A ÁGUA ACABA (10 ANOS)',
+        metricA: Math.round(st.waterPct), happiness: sim.avgHappiness,
+        kpis: [
+          { lbl: 'ÁGUA FINAL', val: `${Math.round(st.waterPct)}%`, sub: 'nível da represa', color: '#38bdf8' },
+          { lbl: 'ACREDITARAM', val: `${st.believers}`, sub: 'seguiram o alerta', color: '#3ddc84' },
+          { lbl: 'CISTERNAS', val: `${st.cisterns}`, sub: 'construídas', color: '#f6c453' },
+          { lbl: 'GALÃO FINAL', val: fmt(st.waterPrice), sub: 'custo da água', color: '#f45ca8' }
+        ],
+        notes: `${sim.vips.hero.fullName} alertou sobre o vazamento e mobilizou ${st.cisterns} cisternas.`,
+        chartLabel: 'Nível da Represa (%) com Alerta Antecipado', chartColor: '#38bdf8', series: sim.historySeries
+      };
+    },
+    aggregateMonteCarlo: makeBasicMonteCarlo('SÓ 1 SABE ÁGUA', '#38bdf8')
+  };
+
   window.MiniSoc.scenarios = Object.assign(window.MiniSoc.scenarios || {}, {
     meteor_10y: meteorScenario,
     pandemic_city: pandemicScenario,
@@ -985,6 +1334,10 @@
     pyramid_scheme: pyramidScenario,
     no_money: noMoneyScenario,
     ai_government: aiGovScenario,
-    no_internet: noInternetScenario
+    no_internet: noInternetScenario,
+    one_knows_meteor: oneKnowsMeteorScenario,
+    one_knows_cure: oneKnowsCureScenario,
+    one_knows_lottery: oneKnowsLotteryScenario,
+    one_knows_water: oneKnowsWaterScenario
   });
 })();
