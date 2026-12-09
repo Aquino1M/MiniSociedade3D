@@ -1,0 +1,28 @@
+============================================================
+  MINI SOCIEDADE 3D v3.0 — CRIADOR DE NARRATIVAS & 1.000 VIDAS
+============================================================
+
+COMO INICIAR (1 CLIQUE):
+1. Extraia todos os arquivos desta pasta ZIP.
+2. Clique duas vezes em: INICIAR_MINI_SOCIEDADE.bat
+3. O simulador abrira automaticamente no seu navegador (Chrome/Brave/Edge).
+
+NOVO MODO PERSONALIZADO (SEM PRESETS):
+- Clique em "Criar Minha Propria Narrativa e Personagem" na tela inicial
+  (ou no botao "Narrativa" no painel inferior).
+- Escolha o ano em que o mundo se passa (ex: 1995, 2026, 2080), a duracao,
+  a desigualdade social e as regras iniciais.
+- Personalize seu personagem: nome, idade, aparencia pixel-art, profissao,
+  local de trabalho, dinheiro inicial, divida, salario, moradia, objetivo
+  de vida e tracos de personalidade.
+- Adicione seus proprios capitulos/acontecimentos na linha do tempo e salve
+  ou carregue roteiros em JSON!
+
+ATALHOS DE TECLADO:
+- [Espaco]: Pausar / Continuar
+- [H]: Modo Cinema / Gravacao (esconde controles)
+- [M]: Alternar Mapas de Calor (Normal, Riqueza, Humor, Divida, Saude)
+- [V]: Alternar 3D <-> Isometrico 2.5D
+- [C]: Camera Diretor Automatica
+- [P]: Salvar Print PNG da tela
+- [9]: Guia Vertical 9:16 (Shorts/Reels/TikTok)

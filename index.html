@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Sociedade 3D v3.0 — Simulador de Cidade & Criador de Narrativas</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="libs/three.min.js" onerror="window.__loadThreeCDN=true"></script>
+  <script>
+    if (window.__loadThreeCDN || typeof THREE === 'undefined') {
+      document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="canvas-3d"></canvas>
+    <canvas id="canvas-overlay"></canvas>
+    <div id="vertical-frame-mask" class="hidden">
+      <div class="vf-left"></div>
+      <div class="vf-guide"><span>9:16 REC</span></div>
+      <div class="vf-right"></div>
+    </div>
+  </div>
+
+  <!-- Hover Tooltip 3D ao passar o mouse sobre qualquer morador -->
+  <div id="hover-tooltip" class="hidden">
+    <div id="ht-name" class="ht-name">Mateus</div>
+    <div id="ht-sub" class="ht-sub">25 anos · Garçom</div>
+    <div id="ht-act" class="ht-act">💼 Trabalhando</div>
+  </div>
+
+  <div id="hud-layer">
+    <!-- Top Left: Scenario + Pop + Clock + Weather -->
+    <div id="hud-top-left" class="glass-pill">
+      <span id="hud-dot" class="status-dot"></span>
+      <span id="hud-scenario-badge">MINI SOCIEDADE</span>
+      <span class="pill-sep">·</span>
+      <span id="hud-pop-badge">1.000 moradores</span>
+      <span class="pill-sep">·</span>
+      <span id="hud-clock-badge" title="Hora local da cidade">☀️ 08:00</span>
+      <span id="hud-weather-badge" title="Clima atual">Limpo</span>
+      <span id="hud-twin-indicator" class="twin-tag hidden">CIDADE GÊMEA (SEM BETS)</span>
+    </div>
+
+    <!-- Top Center: Date + Subtitle + Newspaper Ticker -->
+    <div id="hud-top-center">
+      <div id="hud-date-main">JAN 2026</div>
+      <div id="hud-date-sub">1.000 CIDADÃOS AUTÔNOMOS</div>
+      <div id="hud-newspaper" class="newspaper-pill">📰 GAZETA DA CIDADE: Manhã tranquila no vale</div>
+    </div>
+
+    <!-- Top Right: Tracker + Ranking Tab + Live Sparkline -->
+    <div id="hud-top-right" class="glass-card">
+      <div class="card-header">
+        <div><span class="mini-dot"></span><span id="hud-right-title">PAINEL</span></div>
+        <div class="right-tabs">
+          <button id="tab-right-main" class="r-tab active">Geral</button>
+          <button id="tab-right-top" class="r-tab" title="Top 5 Mais Ricos e Endividados">🏆 Top 5</button>
+        </div>
+      </div>
+      <div id="hud-right-rows" class="right-rows"></div>
+      <div id="hud-right-ranking" class="right-rows hidden"></div>
+      <div class="live-spark-wrap">
+        <canvas id="live-sparkline" width="244" height="36"></canvas>
+      </div>
+    </div>
+
+    <!-- Left Sidebar: Live Chronicle + Minimap -->
+    <div id="hud-left-stack" class="ui-hideable">
+      <div id="hud-chronicle" class="glass-card">
+        <div class="card-header">
+          <span>📰 ACONTECIMENTOS</span>
+          <div class="chron-filters">
+            <button id="btn-filter-all" class="filter-chip active">Tudo</button>
+            <button id="btn-filter-life" class="filter-chip">Vidas</button>
+            <button id="btn-toggle-chronicle" class="icon-mini" title="Recolher">–</button>
+          </div>
+        </div>
+        <div id="chronicle-list"></div>
+      </div>
+
+      <!-- Minimapa Interativo -->
+      <div id="minimap-card" class="glass-card">
+        <div class="minimap-head">
+          <span>🗺️ MAPA AO VIVO</span>
+          <button id="btn-heatmap" class="filter-chip" title="Alternar Mapa de Calor (Tecla M)">🔥 Normal</button>
+        </div>
+        <canvas id="minimap-canvas" width="266" height="145" title="Clique no mapa para mover a câmera"></canvas>
+      </div>
+    </div>
+
+    <!-- Impact Caption -->
+    <div id="impact-caption" class="hidden">
+      <div id="impact-caption-text"></div>
+      <div id="impact-caption-sub"></div>
+    </div>
+
+    <!-- Smartphone Popup -->
+    <div id="phone-popup" class="hidden">
+      <div class="phone-body">
+        <div class="phone-speaker"></div>
+        <div class="phone-screen">
+          <div class="phone-statusbar">
+            <span id="phone-time">16:03</span>
+            <span id="phone-app-badge">📱 APP</span>
+            <span>🔋92%</span>
+          </div>
+          <div id="phone-header" class="phone-header">NOTIFICAÇÃO</div>
+          <div id="phone-content" class="phone-content"></div>
+          <div id="phone-action-btn" class="phone-action-btn">CONFIRMAR</div>
+        </div>
+        <div class="phone-home-btn"></div>
+      </div>
+    </div>
+
+    <!-- Citizen Life Inspector + Search + Manual Actions -->
+    <div id="citizen-inspector" class="glass-card hidden">
+      <div class="insp-search-row">
+        <input id="insp-search-input" type="text" placeholder="🔍 Buscar morador por nome..." />
+        <button id="btn-close-inspector" class="icon-mini">✕</button>
+      </div>
+      <div class="inspector-head">
+        <canvas id="inspector-avatar" width="48" height="48"></canvas>
+        <div class="inspector-title-box">
+          <div id="insp-name" class="insp-name">Mateus</div>
+          <div id="insp-meta" class="insp-meta">25 anos · Garçom</div>
+          <div id="insp-activity" class="insp-activity">🚶 Indo trabalhar</div>
+        </div>
+      </div>
+      <div id="insp-stats" class="insp-stats"></div>
+      <div id="insp-needs" class="insp-needs"></div>
+      <div id="insp-relations" class="insp-relations"></div>
+      <div id="insp-traits" class="insp-traits"></div>
+      <div id="insp-history" class="insp-history"></div>
+
+      <!-- Botoes de Acao Direta no Cidadao -->
+      <div class="insp-manual-actions">
+        <button class="act-chip" data-act="work" title="Mandar trabalhar agora">💼 Trabalhar</button>
+        <button class="act-chip" data-act="invest" title="Investir 50% do saldo">📈 Investir</button>
+        <button class="act-chip" data-act="donate" title="Doar R$ 1.000 para os mais pobres">❤️ Doar</button>
+        <button class="act-chip" data-act="hospital" title="Ir ao Hospital se cuidar">🏥 Saúde</button>
+      </div>
+
+      <div class="inspector-actions">
+        <button id="btn-follow-citizen" class="btn-small accent">🎥 Seguir</button>
+        <button id="btn-random-citizen" class="btn-small">🎲 Outro</button>
+        <button id="btn-focus-next-vip" class="btn-small">⭐ VIP</button>
+      </div>
+    </div>
+
+    <!-- Bottom Left KPIs -->
+    <div id="hud-bottom-left"></div>
+
+    <!-- Bottom Controls Bar -->
+    <div id="controls-bar" class="glass-card ui-hideable">
+      <div class="ctrl-group">
+        <button id="btn-menu" class="ctrl-btn" title="Trocar Cenário / Criar Narrativa">🏠 Cenários</button>
+        <button id="btn-custom-open-hud" class="ctrl-btn gold-btn" title="Criar ou Editar Narrativa Personalizada">✍️ Narrativa</button>
+        <button id="btn-play-pause" class="ctrl-btn accent" title="Pausar/Continuar (Espaço)">⏸ Pausar</button>
+        <div class="speed-group">
+          <button class="speed-btn active" data-speed="1">1x</button>
+          <button class="speed-btn" data-speed="5">5x</button>
+          <button class="speed-btn" data-speed="20">20x</button>
+          <button class="speed-btn" data-speed="60">60x</button>
+        </div>
+      </div>
+      <div class="ctrl-sep"></div>
+      <div class="ctrl-group">
+        <button id="btn-view-mode" class="ctrl-btn" title="Alternar 3D / Isométrico 2.5D (V)">🧊 3D</button>
+        <button id="btn-daynight" class="ctrl-btn active" title="Alternar Ciclo Dia/Noite 3D">🌗 Dia/Noite</button>
+        <button id="btn-auto-cam" class="ctrl-btn active" title="Câmera Diretor Automática (C)">🎬 Cam</button>
+        <button id="btn-cam-overview" class="ctrl-btn" title="Visão Aérea da Cidade">🗺️ Vale</button>
+        <button id="btn-twin-toggle" class="ctrl-btn hidden" title="Alternar para Cidade Gêmea Sem Bets">👯 Gêmea</button>
+      </div>
+      <div class="ctrl-sep"></div>
+      <div class="ctrl-group">
+        <button id="btn-events-drawer" class="ctrl-btn warn" title="Disparar Acontecimentos na Cidade">⚡ Eventos</button>
+        <button id="btn-run-10x" class="ctrl-btn purple" title="Rodar 10 Simulações (Monte Carlo)">🎲 10x</button>
+        <button id="btn-screenshot" class="ctrl-btn" title="Salvar Print PNG (Tecla P)">📸</button>
+        <button id="btn-cinema" class="ctrl-btn" title="Modo Cinema/Gravação (Tecla H)">🎥 REC</button>
+        <button id="btn-aspect" class="ctrl-btn" title="Moldura 9:16 Vertical (Tecla 9)">📱 9:16</button>
+        <button id="btn-music" class="ctrl-btn" title="Música Ambiente Suave">🎵</button>
+        <button id="btn-mute" class="ctrl-btn" title="Efeitos Sonoros">🔊</button>
+      </div>
+    </div>
+
+    <div id="hud-watermark">@MiniSociedade · Engine 3D v3.0</div>
+    <div id="cinema-hint" class="hidden">Modo Cinema ativo · Pressione <b>H</b> para voltar os controles</div>
+  </div>
+
+  <!-- Events Drawer -->
+  <div id="events-drawer" class="glass-card hidden ui-hideable">
+    <div class="card-header">
+      <span>⚡ DIRETOR DE ACONTECIMENTOS</span>
+      <button id="btn-close-events" class="icon-mini">✕</button>
+    </div>
+    <p class="drawer-hint">Dispare acontecimentos reais na mini cidade — cada morador decide autonomamente como reagir!</p>
+    <div class="events-grid">
+      <button class="evt-btn" data-evt="pandemia">🦠 Pandemia<small>Fecha comércio, lota hospital</small></button>
+      <button class="evt-btn" data-evt="enchente">🌊 Enchente + Chuva<small>Tempestade e rio transborda</small></button>
+      <button class="evt-btn" data-evt="greve">🚚 Greve Caminhoneiros<small>Para trânsito + inflação</small></button>
+      <button class="evt-btn" data-evt="crise">📉 Crise Econômica<small>Demissões + dívidas</small></button>
+      <button class="evt-btn" data-evt="eleicao">🗳️ Eleição Prefeito<small>Votação real dos moradores</small></button>
+      <button class="evt-btn" data-evt="protesto">📢 Protesto na Praça<small>Multidão + cartazes</small></button>
+      <button class="evt-btn" data-evt="ubi">💰 Renda Básica<small>+R$ 1.500 pra todos</small></button>
+      <button class="evt-btn" data-evt="copa">⚽ Copa do Mundo<small>Festa + pico de apostas</small></button>
+      <button class="evt-btn" data-evt="toggle_bets">🎰 Liberar/Proibir Bets<small>Muda lei das apostas</small></button>
+      <button class="evt-btn" data-evt="toggle_timebank">⏳ Banco do Tempo<small>Abre/fecha venda de anos</small></button>
+      <button class="evt-btn" data-evt="show_praca">🎵 Show na Praça<small>Reúne casais e amigos</small></button>
+      <button class="evt-btn" data-evt="boom_btc">₿ Boom do Bitcoin<small>+80% nos investimentos</small></button>
+    </div>
+    <div class="custom-event-box">
+      <div class="custom-title">✍️ Disparar Evento Rápido Agora</div>
+      <input id="custom-evt-name" type="text" placeholder="Ex: Apagão na Cidade / Nova Fábrica..." maxlength="40" />
+      <div class="custom-sliders">
+        <label>Economia <input id="custom-evt-econ" type="range" min="-50" max="50" value="0" /><span id="val-econ">0</span></label>
+        <label>Felicidade <input id="custom-evt-happy" type="range" min="-40" max="40" value="10" /><span id="val-happy">+10</span></label>
+        <label>Risco Saúde <input id="custom-evt-health" type="range" min="0" max="30" value="0" /><span id="val-health">0</span></label>
+      </div>
+      <button id="btn-trigger-custom" class="btn-small accent full">🚀 Disparar Agora</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TELA INICIAL / SELETOR DE CENARIOS + MODO PERSONALIZADO
+       ========================================================= -->
+  <div id="scenario-modal" class="modal-backdrop">
+    <div class="modal-box launcher-box">
+      <div class="launcher-top">
+        <div class="launcher-badge">SIMULADOR DE VIDA AUTÔNOMA 3D v3.0 · 1.000 CIDADÃOS</div>
+        <h1>Mini Sociedade <span>3D</span></h1>
+        <p>Escolha um dos experimentos prontos ou crie sua própria história do zero escolhendo o ano, o personagem, a profissão e os acontecimentos da narrativa:</p>
+      </div>
+
+      <!-- Destaque Principal: Modo Personalizado -->
+      <div class="custom-hero-banner" id="btn-open-custom-creator">
+        <div class="chb-left">
+          <div class="sc-tag gold">✨ MODO PERSONALIZADO · ROTEIRO & PERSONAGEM LIVRES</div>
+          <h3>✍️ Criar Minha Própria Narrativa e Personagem</h3>
+          <p>Escolha o <b>ano em que o mundo vai se passar</b> (ex: 1995, 2026, 2080), crie seu <b>personagem</b> (nome, idade, aparência, profissão, salário, dinheiro, dívida, personalidade e objetivo) e monte sua própria linha do tempo de acontecimentos!</p>
+        </div>
+        <div class="chb-right">
+          <button class="sc-play-btn gold-cta">Criar História Agora ✨</button>
+        </div>
+      </div>
+
+      <div class="scenario-cards">
+        <div class="sc-card" data-scenario="time_travel">
+          <div class="sc-tag blue">VÍDEO 1 · 10 ANOS (2017–2026)</div>
+          <h3>⏳ Voltou 10 Anos no Tempo</h3>
+          <p>Mateus (25, garçom, R$ 1.522 e moto) acorda em Jan/2017 lembrando do futuro — enquanto os outros 999 moradores vivem suas vidas e espalham fofocas.</p>
+          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+        </div>
+
+        <div class="sc-card" data-scenario="bets">
+          <div class="sc-tag pink">VÍDEO 2 · 10 ANOS + CIDADE GÊMEA</div>
+          <h3>🎰 Liberei as Bets na Cidade</h3>
+          <p>Apostas liberadas para 1.000 cidadãos autônomos — com uma <b>Cidade Gêmea</b> sem bets rodando junto. Veja quem vicia, quem se separa e quem vira prefeito.</p>
+          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+        </div>
+
+        <div class="sc-card" data-scenario="time_bank">
+          <div class="sc-tag gold">VÍDEO 3 · 100 ANOS (GERAÇÕES)</div>
+          <h3>⌛ Banco do Tempo (Vender Anos)</h3>
+          <p>Moradores vão ao Banco do Tempo negociar anos de vida conforme dívidas, filhos e medo de morrer ao longo de 100 anos de leis e protestos.</p>
+          <button class="sc-play-btn">Iniciar Simulação ▶</button>
+        </div>
+
+        <div class="sc-card" data-scenario="sandbox">
+          <div class="sc-tag green">MODO LIVRE · VIDA AUTÔNOMA</div>
+          <h3>🌍 Mini Cidade Sandbox</h3>
+          <p>Observe 1.000 cidadãos acordando, trabalhando, casando, tendo filhos e reagindo aos eventos que você disparar em tempo real.</p>
+          <button class="sc-play-btn">Abrir Sandbox ▶</button>
+        </div>
+      </div>
+
+      <div class="launcher-footer">
+        <div class="seed-config">
+          <label>Semente (Seed): <input id="input-seed" type="number" value="2026" min="1" max="999999" /></label>
+          <button id="btn-random-seed" class="btn-small">🎲 Aleatória</button>
+          <label class="chk-label"><input id="chk-captions" type="checkbox" checked /> Legendas de Impacto</label>
+          <label class="chk-label"><input id="chk-phone" type="checkbox" checked /> Celular Interativo</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       ESTÚDIO DE NARRATIVA PERSONALIZADA (MODAL COMPLETO)
+       ========================================================= -->
+  <div id="custom-creator-modal" class="modal-backdrop hidden">
+    <div class="modal-box creator-box">
+      <div class="creator-header">
+        <div>
+          <div class="launcher-badge">ESTÚDIO DE CRIAÇÃO LIVRE · SEM PRESETS</div>
+          <h2>Crie Seu Mundo, Seu Personagem e Sua Narrativa</h2>
+        </div>
+        <button id="btn-close-creator" class="icon-mini big-close">✕</button>
+      </div>
+
+      <div class="creator-grid">
+        <!-- COLUNA 1: CONFIGURACAO DO MUNDO E ERA -->
+        <div class="creator-panel">
+          <div class="cp-title">🌍 1. O Mundo & A Época</div>
+          <label class="field-lbl">Título da Simulação / Vídeo
+            <input id="cc-title" type="text" value="A História de Lucas em Nova Esperança" maxlength="50" />
+          </label>
+          <div class="field-row">
+            <label class="field-lbl">Ano Inicial do Mundo
+              <input id="cc-start-year" type="number" value="2026" min="1800" max="2500" />
+            </label>
+            <label class="field-lbl">Duração (Anos)
+              <select id="cc-duration">
+                <option value="5">5 anos</option>
+                <option value="10" selected>10 anos</option>
+                <option value="20">20 anos</option>
+                <option value="50">50 anos</option>
+                <option value="100">100 anos</option>
+                <option value="0">Infinito (Livre)</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field-lbl">Economia Inicial (%)
+              <input id="cc-economy" type="number" value="100" min="40" max="160" />
+            </label>
+            <label class="field-lbl">Desigualdade da Cidade
+              <select id="cc-inequality">
+                <option value="brazil" selected>Realista (Brasil)</option>
+                <option value="equal">Mais Igualitária</option>
+                <option value="extreme">Extrema (Bilionários x Pobres)</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-checks">
+            <label class="chk-label"><input id="cc-bets-on" type="checkbox" /> Bets Liberadas desde o início</label>
+            <label class="chk-label"><input id="cc-bank-on" type="checkbox" /> Banco do Tempo Aberto</label>
+          </div>
+        </div>
+
+        <!-- COLUNA 2: CRIADOR DO PERSONAGEM PRINCIPAL -->
+        <div class="creator-panel">
+          <div class="cp-title">🧑 2. Seu Personagem Principal</div>
+          <div class="char-preview-row">
+            <div class="char-avatar-box">
+              <canvas id="cc-avatar-preview" width="56" height="56"></canvas>
+              <div class="avatar-nav">
+                <button type="button" id="cc-prev-look" class="icon-mini">◀</button>
+                <span id="cc-look-label">Visual #1</span>
+                <button type="button" id="cc-next-look" class="icon-mini">▶</button>
+              </div>
+            </div>
+            <div class="char-basic-fields">
+              <label class="field-lbl">Nome Completo
+                <input id="cc-char-name" type="text" value="Lucas Andrade" maxlength="32" />
+              </label>
+              <div class="field-row">
+                <label class="field-lbl">Idade
+                  <input id="cc-char-age" type="number" value="24" min="12" max="90" />
+                </label>
+                <label class="field-lbl">Gênero
+                  <select id="cc-char-gender">
+                    <option value="M" selected>Masculino</option>
+                    <option value="F">Feminino</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label class="field-lbl">O que ele(a) faz (Profissão)
+              <input id="cc-char-job" type="text" list="jobs-datalist" value="Dono de Padaria" maxlength="30" />
+              <datalist id="jobs-datalist">
+                <option value="Garçom"></option>
+                <option value="Camelô"></option>
+                <option value="Dono de Padaria"></option>
+                <option value="Médico"></option>
+                <option value="Professor"></option>
+                <option value="Operário"></option>
+                <option value="Programador"></option>
+                <option value="Influenciador"></option>
+                <option value="Empresário"></option>
+                <option value="Lavrador"></option>
+                <option value="Prefeito"></option>
+                <option value="Estudante"></option>
+              </datalist>
+            </label>
+            <label class="field-lbl">Local de Trabalho na Cidade
+              <select id="cc-char-workplace">
+                <option value="plaza" selected>Praça Central / Centro</option>
+                <option value="market">Mercadinho / Comércio</option>
+                <option value="hospital">Hospital</option>
+                <option value="factory">Fábricas</option>
+                <option value="school">Escola</option>
+                <option value="cityHall">Prefeitura</option>
+                <option value="farms">Plantações</option>
+                <option value="home">Em Casa (Home Office)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="field-row three">
+            <label class="field-lbl">Dinheiro Inicial (R$)
+              <input id="cc-char-money" type="number" value="2500" min="0" max="999999999" />
+            </label>
+            <label class="field-lbl">Dívida Inicial (R$)
+              <input id="cc-char-debt" type="number" value="0" min="0" max="999999999" />
+            </label>
+            <label class="field-lbl">Salário/Mês (R$)
+              <input id="cc-char-salary" type="number" value="2800" min="0" max="9999999" />
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label class="field-lbl">Moradia / Classe Social
+              <select id="cc-char-class">
+                <option value="poor">Periferia (Casa Simples)</option>
+                <option value="mid" selected>Bairro Médio</option>
+                <option value="rich">Centro (Elite / Mansão)</option>
+              </select>
+            </label>
+            <label class="field-lbl">Objetivo de Vida (IA Autônoma)
+              <select id="cc-char-goal">
+                <option value="rich" selected>💰 Ficar Milionário & Investir</option>
+                <option value="mayor">🗳️ Virar Prefeito da Cidade</option>
+                <option value="family">❤️ Construir Família & Ajudar</option>
+                <option value="survive">🛡️ Sobreviver & Quitar Dívidas</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="cc-traits-grid">
+            <label>Ganância <input id="cc-t-greed" type="range" min="0" max="100" value="65" /></label>
+            <label>Cautela <input id="cc-t-caution" type="range" min="0" max="100" value="55" /></label>
+            <label>Empatia <input id="cc-t-empathy" type="range" min="0" max="100" value="60" /></label>
+            <label>Carisma <input id="cc-t-charisma" type="range" min="0" max="100" value="70" /></label>
+          </div>
+        </div>
+
+        <!-- COLUNA 3: LINHA DO TEMPO DA NARRATIVA (EVENTOS DO USUARIO) -->
+        <div class="creator-panel">
+          <div class="cp-title">🎬 3. Sua Narrativa (Acontecimentos)</div>
+          <p class="cp-hint">Adicione os capítulos da sua história (ou deixe vazio para rodar 100% livre):</p>
+
+          <div class="chapter-form">
+            <div class="field-row">
+              <label class="field-lbl">Ano do Evento
+                <input id="ch-year" type="number" value="2027" min="1800" max="2600" />
+              </label>
+              <label class="field-lbl">Mês
+                <select id="ch-month">
+                  <option value="0">Janeiro</option><option value="1">Fevereiro</option><option value="2">Março</option>
+                  <option value="3">Abril</option><option value="4">Maio</option><option value="5" selected>Junho</option>
+                  <option value="6">Julho</option><option value="7">Agosto</option><option value="8">Setembro</option>
+                  <option value="9">Outubro</option><option value="10">Novembro</option><option value="11">Dezembro</option>
+                </select>
+              </label>
+            </div>
+            <label class="field-lbl">Título da Legenda na Tela
+              <input id="ch-caption" type="text" placeholder="Ex: ABRIU SEU PRÓPRIO NEGÓCIO!" maxlength="42" />
+            </label>
+            <label class="field-lbl">O que acontece na história?
+              <input id="ch-desc" type="text" placeholder="Ex: Lucas investe tudo e inaugura a maior padaria do centro." maxlength="120" />
+            </label>
+            <label class="field-lbl">Efeito na Simulação
+              <select id="ch-effect">
+                <option value="none">📖 Apenas Narração & Foco de Câmera</option>
+                <option value="char_bonus_10k">💵 Personagem ganha +R$ 10.000</option>
+                <option value="char_bonus_100k">💰 Personagem ganha +R$ 100.000</option>
+                <option value="char_bonus_1m">💎 Personagem ganha +R$ 1.000.000</option>
+                <option value="char_lose_half">📉 Personagem perde 50% do dinheiro</option>
+                <option value="char_mayor">🗳️ Personagem vira Prefeito da Cidade</option>
+                <option value="char_fame">🔥 Personagem viraliza na cidade</option>
+                <option value="pandemia">🦠 Disparar Pandemia na Cidade</option>
+                <option value="enchente">🌊 Disparar Enchente + Chuva</option>
+                <option value="crise">📉 Disparar Crise Econômica</option>
+                <option value="greve">🚚 Disparar Greve dos Caminhoneiros</option>
+                <option value="ubi">🎁 Renda Básica (+R$ 1.500 pra todos)</option>
+                <option value="boom_btc">🚀 Boom nos Investimentos (+80%)</option>
+                <option value="show_praca">🎵 Show na Praça Central</option>
+                <option value="toggle_bets">🎰 Alternar Lei das Bets</option>
+                <option value="toggle_timebank">⏳ Alternar Banco do Tempo</option>
+              </select>
+            </label>
+            <button type="button" id="btn-add-chapter" class="btn-small accent full">+ Adicionar Capítulo à Narrativa</button>
+          </div>
+
+          <div id="chapters-list" class="chapters-list"></div>
+
+          <div class="creator-io-row">
+            <button type="button" id="btn-export-story" class="btn-small">💾 Salvar Roteiro</button>
+            <label class="btn-small file-btn">📂 Carregar Roteiro <input id="btn-import-story" type="file" accept=".json" hidden /></label>
+            <button type="button" id="btn-clear-chapters" class="btn-small">🗑️ Limpar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="creator-footer">
+        <button id="btn-launch-custom" class="sc-play-btn gold-cta big-launch">🚀 Iniciar Minha Narrativa na Cidade 3D ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary Modal -->
+  <div id="summary-modal" class="modal-backdrop hidden">
+    <div class="modal-box summary-box">
+      <div id="summary-subtitle" class="summary-sub">RESULTADO DA SIMULAÇÃO</div>
+      <h2 id="summary-headline">Em 10 anos, o que aconteceu?</h2>
+      <div id="summary-meta-line" class="summary-meta"></div>
+      <div id="summary-kpis" class="summary-kpis"></div>
+      <div id="summary-comparison" class="summary-comparison hidden"></div>
+      <div id="summary-chart-wrap" class="summary-chart-wrap">
+        <canvas id="summary-chart" width="760" height="190"></canvas>
+      </div>
+      <div id="summary-notes" class="summary-notes"></div>
+      <div class="summary-actions">
+        <button id="btn-summary-10x" class="ctrl-btn purple">🎲 Rodar Média de 10 Simulações</button>
+        <button id="btn-summary-export" class="ctrl-btn">💾 Exportar Relatório JSON</button>
+        <button id="btn-summary-restart" class="ctrl-btn accent">🔄 Rodar Novamente (Nova Seed)</button>
+        <button id="btn-summary-close" class="ctrl-btn">🗺️ Continuar Explorando</button>
+        <button id="btn-summary-menu" class="ctrl-btn">🏠 Trocar Cenário</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/simulation.js"></script>
+  <script src="js/scenarios.js"></script>
+  <script src="js/city3d.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
