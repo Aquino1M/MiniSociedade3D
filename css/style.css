@@ -293,8 +293,14 @@ body.cinema-mode .ui-hideable { display: none !important; }
    CUSTOM NARRATIVE CREATOR STUDIO
    ============================================================ */
 .creator-box { max-width: 1160px; }
-.creator-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.creator-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
 .creator-header h2 { font-size: 22px; font-weight: 900; margin-top: 4px; }
+.creator-presets-bar { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 7px 10px; margin-bottom: 12px; font-size: 11px; font-weight: 700; color: var(--text-dim); }
+.preset-pill { border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 800; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #fff; transition: all 0.15s; }
+.preset-pill:hover { transform: translateY(-1px); filter: brightness(1.15); }
+.preset-pill.gold { background: rgba(246, 196, 83, 0.22); border-color: rgba(246, 196, 83, 0.65); color: #fde68a; }
+.preset-pill.cyan { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+.preset-pill.red { background: rgba(255, 92, 108, 0.2); border-color: rgba(255, 92, 108, 0.55); color: #fecaca; }
 .creator-grid { display: grid; grid-template-columns: 1fr 1.25fr 1.25fr; gap: 12px; margin-bottom: 16px; }
 @media (max-width: 960px) { .creator-grid { grid-template-columns: 1fr; } }
 .creator-panel { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.1); border-radius: 13px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; }

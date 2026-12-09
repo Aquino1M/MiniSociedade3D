@@ -461,6 +461,8 @@
       duration: Number($('cc-duration').value),
       economy: Number($('cc-economy').value) || 100,
       inequality: $('cc-inequality').value,
+      aiWorldOn: $('cc-ai-world-on').checked,
+      aiStance: $('cc-ai-stance').value,
       betsOn: $('cc-bets-on').checked,
       bankOn: $('cc-bank-on').checked,
       char: {
@@ -493,47 +495,117 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'MinhaNarrativa_MiniSociedade.json'; a.click();
     });
 
+          const applyConfigToForm = (cfg) => {
+            $('cc-title').value = cfg.title || '';
+            $('cc-start-year').value = cfg.startYear || 2026;
+            $('cc-duration').value = String(cfg.duration ?? 10);
+            $('cc-economy').value = cfg.economy || 100;
+            $('cc-inequality').value = cfg.inequality || 'brazil';
+            $('cc-ai-world-on').checked = !!cfg.aiWorldOn;
+            $('cc-ai-stance').value = cfg.aiStance || 'auto';
+            $('cc-bets-on').checked = !!cfg.betsOn;
+            $('cc-bank-on').checked = !!cfg.bankOn;
+            if (cfg.char) {
+              $('cc-char-name').value = cfg.char.name || '';
+              $('cc-char-age').value = cfg.char.age || 25;
+              $('cc-char-gender').value = cfg.char.gender || 'M';
+              creatorArchId = Number(cfg.char.archId) || 0;
+              updateAvatarPreview();
+              $('cc-char-job').value = cfg.char.job || '';
+              $('cc-char-workplace').value = cfg.char.workplace || 'plaza';
+              $('cc-char-money').value = cfg.char.money ?? 2500;
+              $('cc-char-debt').value = cfg.char.debt ?? 0;
+              $('cc-char-salary').value = cfg.char.salary ?? 2800;
+              $('cc-char-class').value = cfg.char.socialClass || 'mid';
+              $('cc-char-goal').value = cfg.char.goal || 'rich';
+              $('cc-char-goal-text').value = cfg.char.goalText || PRESET_GOAL_TEXTS[cfg.char.goal] || '';
+              $('cc-goal-focus-mode').value = cfg.char.focusMode || 'strict';
+              if (cfg.char.traits) {
+                ['greed', 'caution', 'empathy', 'charisma'].forEach(k => {
+                  if (cfg.char.traits[k] !== undefined) {
+                    $(`cc-t-${k}`).value = cfg.char.traits[k];
+                    $(`cc-v-${k}`).textContent = cfg.char.traits[k];
+                  }
+                });
+              }
+              updateGoalPreview();
+            }
+            creatorChapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
+            renderChapters();
+          };
+
+          $('preset-el-gato').addEventListener('click', () => {
+            applyConfigToForm({
+              title: 'El Gato cria o El Hero no Mundo das IAs',
+              startYear: 2026, duration: 10, economy: 100, inequality: 'brazil',
+              aiWorldOn: true, aiStance: 'good', betsOn: false, bankOn: false,
+              char: {
+                name: 'El Gato JR', age: 17, gender: 'M', archId: 6,
+                job: 'Streamer', workplace: 'plaza', money: 600, debt: 0, salary: 1000,
+                socialClass: 'mid', goal: 'custom',
+                goalText: 'Usar IAs para criar a empresa de jogos El Hero e SaaS legal, faturar R$ 1 milhão sem bets',
+                focusMode: 'strict',
+                traits: { greed: 90, caution: 35, empathy: 68, charisma: 95 }
+              },
+              chapters: [
+                { year: 2026, month: 6, caption: 'PROTÓTIPO DO EL HERO COM IA!', desc: 'El Gato JR usa ferramentas de IA nas lives para montar a primeira demo jogável do El Hero.', effect: 'char_fame' },
+                { year: 2027, month: 4, caption: 'BOOM DE IAs DO BEM!', desc: 'A cidade adota jogos e SaaS feitos com IA e o estúdio explode em jogadores.', effect: 'ai_good_boom' },
+                { year: 2029, month: 8, caption: 'ONDA DE IAs SOMBRIAS NA CIDADE!', desc: 'Concorrentes lançam apps viciantes e deepfakes — El Gato decide manter a ética ou lucrar no caos.', effect: 'ai_dark_wave' }
+              ]
+            });
+            audio.playPop();
+            logEvent('INFO', 'Preset carregado: El Gato JR (Mundo das IAs)');
+          });
+
+          $('preset-ai-saas').addEventListener('click', () => {
+            applyConfigToForm({
+              title: 'Mundo das IAs: Startup SaaS do Bem',
+              startYear: 2026, duration: 10, economy: 100, inequality: 'brazil',
+              aiWorldOn: true, aiStance: 'good', betsOn: false, bankOn: false,
+              char: {
+                name: 'Sofia Tech', age: 23, gender: 'F', archId: 14,
+                job: 'Fundador de SaaS', workplace: 'home', money: 1500, debt: 0, salary: 2200,
+                socialClass: 'mid', goal: 'ai_startup',
+                goalText: 'Usar IAs para criar um SaaS útil que ajude a cidade e faturar R$ 1 milhão',
+                focusMode: 'strict',
+                traits: { greed: 65, caution: 60, empathy: 85, charisma: 78 }
+              },
+              chapters: [
+                { year: 2027, month: 2, caption: 'PRIMEIRO SAAS DE IA LANÇADO!', desc: 'O SaaS automatiza pequenos comércios e gera novos empregos na cidade.', effect: 'ai_good_boom' }
+              ]
+            });
+            audio.playPop();
+            logEvent('INFO', 'Preset carregado: Startup SaaS com IA');
+          });
+
+          $('preset-ai-evil').addEventListener('click', () => {
+            applyConfigToForm({
+              title: 'Mundo das IAs: Império Sombrio',
+              startYear: 2026, duration: 10, economy: 100, inequality: 'extreme',
+              aiWorldOn: true, aiStance: 'evil', betsOn: true, bankOn: false,
+              char: {
+                name: 'Viktor Zero', age: 26, gender: 'M', archId: 22,
+                job: 'Programador', workplace: 'plaza', money: 2000, debt: 0, salary: 3500,
+                socialClass: 'mid', goal: 'ai_evil',
+                goalText: 'Usar IAs sombrias para criar apps viciantes e lucrar R$ 2 milhões dominando a cidade',
+                focusMode: 'strict',
+                traits: { greed: 98, caution: 25, empathy: 12, charisma: 82 }
+              },
+              chapters: [
+                { year: 2027, month: 5, caption: 'ONDA DE IAs SOMBRIAS!', desc: 'Automação agressiva e deepfakes espalham demissões e lucros recordes.', effect: 'ai_dark_wave' }
+              ]
+            });
+            audio.playPop();
+            logEvent('INFO', 'Preset carregado: Império IA Sombria');
+          });
+
     $('btn-import-story').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const cfg = JSON.parse(reader.result);
-          $('cc-title').value = cfg.title || '';
-          $('cc-start-year').value = cfg.startYear || 2026;
-          $('cc-duration').value = String(cfg.duration ?? 10);
-          $('cc-economy').value = cfg.economy || 100;
-          $('cc-inequality').value = cfg.inequality || 'brazil';
-          $('cc-bets-on').checked = !!cfg.betsOn;
-          $('cc-bank-on').checked = !!cfg.bankOn;
-          if (cfg.char) {
-            $('cc-char-name').value = cfg.char.name || '';
-            $('cc-char-age').value = cfg.char.age || 25;
-            $('cc-char-gender').value = cfg.char.gender || 'M';
-            creatorArchId = Number(cfg.char.archId) || 0;
-            updateAvatarPreview();
-            $('cc-char-job').value = cfg.char.job || '';
-            $('cc-char-workplace').value = cfg.char.workplace || 'plaza';
-            $('cc-char-money').value = cfg.char.money ?? 2500;
-            $('cc-char-debt').value = cfg.char.debt ?? 0;
-            $('cc-char-salary').value = cfg.char.salary ?? 2800;
-            $('cc-char-class').value = cfg.char.socialClass || 'mid';
-            $('cc-char-goal').value = cfg.char.goal || 'rich';
-            $('cc-char-goal-text').value = cfg.char.goalText || PRESET_GOAL_TEXTS[cfg.char.goal] || '';
-            $('cc-goal-focus-mode').value = cfg.char.focusMode || 'strict';
-            if (cfg.char.traits) {
-              ['greed', 'caution', 'empathy', 'charisma'].forEach(k => {
-                if (cfg.char.traits[k] !== undefined) {
-                  $(`cc-t-${k}`).value = cfg.char.traits[k];
-                  $(`cc-v-${k}`).textContent = cfg.char.traits[k];
-                }
-              });
-            }
-            updateGoalPreview();
-          }
-          creatorChapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
-          renderChapters();
+          applyConfigToForm(JSON.parse(reader.result));
           audio.playFanfare();
         } catch (err) {
           logEvent('ERROR', 'Falha ao importar roteiro JSON', { error: err.message });

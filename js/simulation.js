@@ -44,6 +44,8 @@
 
   const PRESET_GOAL_TEXTS = {
     rich: 'Ficar milionário (R$ 1 milhão) investindo e crescendo negócios',
+    ai_startup: 'Usar IAs para criar uma empresa de jogos ou SaaS de sucesso e faturar R$ 1 milhão',
+    ai_evil: 'Usar IAs sombrias e apps viciantes para lucrar R$ 2 milhões dominando a cidade',
     mayor: 'Virar Prefeito da cidade e liderar a população',
     family: 'Construir família feliz, casar, ter filhos e ajudar moradores',
     survive: 'Quitar todas as dívidas, limpar o nome e viver com estabilidade',
@@ -89,6 +91,9 @@
     const wantsCareer = /(carreira|promoc|salario|chefe|diretor|estud|formar|faculdade|diploma|profiss|subir\s+de\s+cargo|trabalh|sucesso\s+profissional|medico|advogado|engenheiro|programador)/.test(norm);
     const wantsHealth = /(saude|saudavel|viver\s+muito|longevidade|anos\s+de\s+vida|banco\s+do\s+tempo|esporte|cuidar\s+da\s+vida)/.test(norm);
     const wantsWealth = /(milion|bilion|rico|riqueza|fortuna|patrimon|juntar|invest|bitcoin|cripto|bolsa|lucro|enriquec|economiz|poupar|negocio|empresa|padaria|loja|comercio|empreend|faturar|dinheiro)/.test(norm);
+    const wantsAIStartup = /(jogo|jogos|game|el\s*hero|saas|startup|aplicativo|\bapp\b|software|\bia\b|\bias\b|inteligencia\s+artificial|tecnologia|streamer|stramer|estudio|programar|desenvolv)/.test(norm);
+    const wantsAIEvil = /(ruim|mal\b|sombri|golpe|viciar|viciante|manipul|deepfake|destruir|dominar|caos|hackear|explorar|monopolio|demitir|a\s+qualquer\s+custo)/.test(norm);
+    const wantsAIGood = !wantsAIEvil && /(legal|bem\b|positivo|util|divertid|etico|educacao|salvar|benefici|referencia|inspirar|inovac|sucesso\s+honesto)/.test(norm);
 
     const parsedAmount = parseBRLFromText(norm);
     let targetMoney = 0;
@@ -96,6 +101,21 @@
     let targetProperties = 0;
     let targetChildren = 0;
     let targetFriends = 0;
+    let aiProductKind = 'game';
+    if (/(saas|aplicativo|\bapp\b|software|ferramenta)/.test(norm) && !/(jogo|jogos|game|el\s*hero)/.test(norm)) aiProductKind = 'saas';
+    let aiProductName = '';
+    const mElHero = displayText.match(/el\s*hero/i);
+    if (mElHero) aiProductName = 'El Hero';
+
+    if (wantsAIStartup) {
+      intents.push('ai_startup');
+      if (wantsAIEvil) { intents.push('ai_evil'); tags.push('☠️ IA Sombria'); }
+      else if (wantsAIGood) { intents.push('ai_good'); tags.push('✨ IA Positiva'); }
+      tags.push(aiProductKind === 'saas' ? '🤖 Empresa SaaS (IA)' : (aiProductName ? `🎮 Jogo ${aiProductName} (IA)` : '🎮 Empresa de Jogos (IA)'));
+    } else if (wantsAIEvil) {
+      intents.push('ai_startup', 'ai_evil');
+      tags.push('☠️ IA Sombria / Caos');
+    }
 
     if (wantsDebtFree) {
       intents.push('debt_free');
@@ -152,7 +172,9 @@
 
     // Fallback se texto muito abstrato: usa preset ou combinacao equilibrada
     if (intents.length === 0) {
-      if (fallbackKey === 'mayor') { intents.push('mayor'); targetFriends = 6; tags.push('🗳️ Liderança'); }
+      if (fallbackKey === 'ai_startup') { intents.push('ai_startup', 'ai_good', 'wealth'); targetMoney = 1000000; tags.push('🎮 Empresa IA', '✨ Positiva', '💰 Meta R$ 1,00 mi'); }
+      else if (fallbackKey === 'ai_evil') { intents.push('ai_startup', 'ai_evil', 'wealth'); targetMoney = 2000000; tags.push('☠️ IA Sombria', '💰 Meta R$ 2,00 mi'); }
+      else if (fallbackKey === 'mayor') { intents.push('mayor'); targetFriends = 6; tags.push('🗳️ Liderança'); }
       else if (fallbackKey === 'family') { intents.push('family'); targetChildren = 1; tags.push('❤️ Família'); }
       else if (fallbackKey === 'survive') { intents.push('debt_free'); tags.push('🛡️ Estabilidade'); }
       else if (fallbackKey === 'empire') { intents.push('properties'); targetProperties = 4; tags.push('🏢 4 Imóveis'); }
@@ -176,6 +198,8 @@
       targetProperties,
       targetChildren,
       targetFriends,
+      aiProductKind,
+      aiProductName,
       forbidBets: forbidBets || !wantsBets,
       wantsBets,
       preferredPlace
@@ -233,6 +257,14 @@
       subScores.push(score);
       if (!c.employed) pendingSteps.push('Conseguir emprego na cidade');
       else if (c.salary < target) pendingSteps.push(`Crescer salário até ${formatBRL(target)} (atual ${formatBRL(c.salary)})`);
+    }
+    if (gp.intents.includes('ai_startup')) {
+      const st = c.aiStartup;
+      const users = st ? st.users : 0;
+      const score = !st ? 0.08 : Math.min(1, (st.level / 5) * 0.45 + Math.min(1, users / 320) * 0.55);
+      subScores.push(score);
+      if (!st) pendingSteps.push(`Lançar ${gp.aiProductName || (gp.aiProductKind === 'saas' ? 'SaaS' : 'Jogo')} usando IAs`);
+      else if (score < 1) pendingSteps.push(`Escalar ${st.name} (${users}/320 usuários · Nv.${st.level})`);
     }
     if (gp.intents.includes('health')) {
       const score = Math.min(1, (c.needs.health / 100) * 0.6 + (c.happiness / 100) * 0.4);
@@ -397,6 +429,7 @@
           goalCurrentStep: '',
           goalRedirects: 0,
           initialGoalDebt: debt,
+          aiStartup: null,
 
           married: false, partnerId: null, bestFriendId: null, friends: [], children: 0, knowsRumor: false,
           needs: {
@@ -612,11 +645,21 @@
       }
 
       if (isWorkHours && this.activeEvents.pandemia <= 0) {
-        if (c.age < 18) {
+        if (c.age < 18 && !c.isVip && c.job === 'Estudante') {
           c.goalState = 'work';
           c.activity = '🎒 Estudando na Escola';
           c.targetX = PLACES.school.x + (this.rng() * 5 - 2.5);
           c.targetZ = PLACES.school.z + 5.2;
+          return;
+        }
+        if (c.goalProfile && c.goalProfile.intents.includes('ai_startup') && c.goalFocusMode !== 'free') {
+          const isEvil = c.aiStartup ? c.aiStartup.alignment === 'evil' : c.goalProfile.intents.includes('ai_evil');
+          c.goalState = 'goal_ai_build';
+          c.activity = isEvil
+            ? `☠️ Treinando IA sombria (${c.aiStartup ? c.aiStartup.name : 'Projeto'})`
+            : `🤖 Criando ${c.aiStartup ? c.aiStartup.name : (c.goalProfile.aiProductName || 'Jogo/SaaS')} com IA`;
+          c.targetX = c.workX + (this.rng() * 4 - 2);
+          c.targetZ = c.workZ + (this.rng() * 4 - 2);
           return;
         }
         if (c.employed && c.job !== 'Aposentado') {
@@ -726,6 +769,18 @@
         return true;
       }
 
+      if (ints.includes('ai_startup')) {
+        const isEvil = c.aiStartup ? c.aiStartup.alignment === 'evil' : ints.includes('ai_evil');
+        c.goalState = 'goal_ai_build';
+        const showPlaza = this.rng() < 0.35;
+        c.activity = showPlaza
+          ? (isEvil ? '☠️ Espalhando app viciante de IA na Praça' : `🎮 Divulgando ${c.aiStartup ? c.aiStartup.name : (gp.aiProductName || 'projeto IA')} na Praça`)
+          : (isEvil ? '☠️ Programando IA sombria no QG' : `🤖 Desenvolvendo ${c.aiStartup ? c.aiStartup.name : (gp.aiProductName || 'Jogo/SaaS')} com IA`);
+        c.targetX = (showPlaza ? PLACES.plaza.x : c.workX) + (this.rng() * 6 - 3);
+        c.targetZ = (showPlaza ? PLACES.plaza.z : c.workZ) + (this.rng() * 6 - 3);
+        return true;
+      }
+
       if (ints.includes('wealth') || ints.includes('debt_free') || ints.includes('properties') || ints.includes('career')) {
         c.goalState = 'goal_hustle';
         c.activity = ints.includes('debt_free')
@@ -774,6 +829,13 @@
           this.logEvent(`💼 ${c.fullName} conseguiu emprego como ${c.job}!`, 'life', c.id);
         }
         c.waitTimer = 1.8;
+      } else if (c.goalState === 'goal_ai_build') {
+        const devGain = Math.max(60, Math.round(Math.max(c.salary, 1200) * 0.06));
+        c.money += devGain;
+        if (c.aiStartup) c.aiStartup.hype = Math.min(100, (c.aiStartup.hype || 20) + 3);
+        c.needs.energy = Math.max(12, c.needs.energy - 8);
+        c.goalFocus = Math.min(100, (c.goalFocus || 85) + 2.5);
+        c.waitTimer = 1.9 + this.rng() * 1.8;
       } else if (c.goalState === 'goal_hustle') {
         const extra = Math.max(40, Math.round(Math.max(c.salary, 1500) * 0.045));
         c.money += extra;
@@ -1121,6 +1183,11 @@
         }
       }
 
+      // 7.5. Mundo das IAs: Empresa de Jogos / SaaS / IA Sombria e impacto na sociedade!
+      if (ints.includes('ai_startup') || (this.state && this.state.aiWorldOn && c.isVip && c.aiStartup)) {
+        this._applyAIStartupMonthly(c, gp, focusMult, isNewYear);
+      }
+
       // 8. Avalia progresso e celebra conclusao do objetivo!
       const prevCompleted = c.goalCompleted;
       const ev = evaluateCitizenGoal(this, c);
@@ -1148,6 +1215,144 @@
               btn: 'COMEMORAR'
             }
           });
+        }
+      }
+    }
+
+    _applyAIStartupMonthly(c, gp, focusMult, isNewYear) {
+      if (!this.state) this.state = {};
+      if (this.state.aiTrust === undefined) this.state.aiTrust = 65;
+      if (this.state.aiAdoption === undefined) this.state.aiAdoption = this.state.aiWorldOn ? 25 : 8;
+
+      const stance = this.state.aiStance || 'auto';
+      let alignment = 'good';
+      if (gp.intents.includes('ai_evil')) alignment = 'evil';
+      else if (gp.intents.includes('ai_good')) alignment = 'good';
+      else if (stance === 'evil' || stance === 'good') alignment = stance;
+      else alignment = (c.traits.empathy >= c.traits.greed - 15) ? 'good' : 'evil';
+
+      // Fundacao da empresa de Jogos / SaaS com IA
+      if (!c.aiStartup) {
+        const isSaaS = gp.aiProductKind === 'saas';
+        const defaultName = gp.aiProductName
+          || (alignment === 'evil' ? `${c.name} DarkAI` : (isSaaS ? `${c.name} SaaS IA` : `${c.name} Games IA`));
+        c.aiStartup = {
+          name: defaultName,
+          kind: isSaaS ? 'saas' : 'game',
+          alignment,
+          level: 1,
+          users: Math.round(14 + c.traits.charisma * 0.4),
+          monthlyRev: 1200,
+          hype: 35,
+          totalRev: 0,
+          jobsCreated: 0
+        };
+        c.employed = true;
+        c.job = alignment === 'evil' ? `CEO ${defaultName} (IA Sombria)` : `Fundador ${defaultName} (IA)`;
+        c.celebrateTimer = 3.5;
+        this.setBubble(c, alignment === 'evil' ? 'warn' : 'trophy', 5);
+        this.spawnFloatText(c.x, c.z, alignment === 'evil' ? `☠️ LANÇOU ${defaultName}!` : `🤖 LANÇOU ${defaultName}!`, alignment === 'evil' ? '#ff5c6c' : '#38bdf8');
+        this.addCitizenHistory(c, `Usou IAs para fundar ${defaultName} (${alignment === 'evil' ? 'IA Sombria' : 'Inovação Positiva'})`);
+        if (c.isVip) {
+          this.logEvent(
+            alignment === 'evil'
+              ? `☠️ ${c.fullName} usou IAs sombrias para lançar ${defaultName} visando lucro rápido!`
+              : `🤖 ${c.fullName} usou IAs para lançar ${defaultName} (${isSaaS ? 'SaaS' : 'Estúdio de Jogos'})!`,
+            alignment === 'evil' ? 'bad' : 'gold', c.id,
+            {
+              caption: alignment === 'evil' ? `☠️ ${defaultName.toUpperCase()} NO AR` : `🤖 ${defaultName.toUpperCase()} LANÇADO!`,
+              captionSub: alignment === 'evil' ? 'IA focada em vício e automação agressiva' : `${c.fullName} usa IAs para conquistar a cidade`,
+              captionColor: alignment === 'evil' ? 'red' : 'cyan',
+              sfx: alignment === 'evil' ? 'alert' : 'fanfare',
+              phone: {
+                header: alignment === 'evil' ? '☠️ ALERTA MUNDO DAS IAs' : '🤖 MUNDO DAS IAs',
+                headerClass: alignment === 'evil' ? 'red' : 'blue',
+                big: defaultName,
+                sub: alignment === 'evil' ? 'App de IA viraliza e gera polêmica na cidade!' : 'Novo projeto criado com IA começa a ganhar usuários!',
+                btn: 'ACOMPANHAR'
+              }
+            }
+          );
+        }
+        return;
+      }
+
+      const st = c.aiStartup;
+      st.alignment = alignment;
+      const aiBoost = this.state.aiWorldOn ? 1.35 : 1.0;
+      const userGrowth = Math.round((8 + (c.traits.charisma / 12) + st.level * 5 + (st.hype || 20) * 0.15) * focusMult * aiBoost * (0.75 + this.rng() * 0.6));
+      st.users = Math.min(980, st.users + userGrowth);
+      this.state.aiAdoption = Math.min(100, Math.round(this.state.aiAdoption + (this.state.aiWorldOn ? 1.8 : 0.7)));
+
+      // Receita mensal da startup IA (Sombria lucra mais no curto prazo, mas arrisca multas e revolta)
+      const revPerUser = st.alignment === 'evil' ? 46 : 32;
+      st.monthlyRev = Math.round(st.users * revPerUser * (this.economyIndex / 100) * (0.85 + st.level * 0.25));
+      st.totalRev += st.monthlyRev;
+      c.money += st.monthlyRev;
+      c.salary = Math.max(c.salary, Math.round(st.monthlyRev * 0.35));
+
+      // Evolucao de nivel da empresa (1 -> 5)
+      const nextThresholds = [0, 60, 140, 260, 420];
+      if (st.level < 5 && st.users >= nextThresholds[st.level]) {
+        st.level++;
+        const tierNames = ['', 'Protótipo IA', 'Beta Viral', 'Startup de Sucesso', 'Estúdio Líder', 'Unicórnio IA'];
+        this.addCitizenHistory(c, `${st.name} atingiu nível ${st.level}: ${tierNames[st.level]} (${st.users} usuários)`);
+        if (c.isVip) {
+          this.logEvent(`🚀 ${st.name} (de ${c.name}) virou ${tierNames[st.level]} com ${st.users} usuários e ${formatBRL(st.monthlyRev)}/mês!`, st.alignment === 'evil' ? 'pink' : 'gold', c.id);
+        }
+      }
+
+      // Impacto real na sociedade (1.000 cidadaos)
+      const alive = this.citizens.filter(x => x.alive && x.id !== c.id);
+      if (st.alignment === 'good') {
+        this.state.aiTrust = Math.min(100, this.state.aiTrust + 2.2);
+        this.economyIndex = Math.min(145, this.economyIndex + 0.6);
+        // Moradores se divertem/aprendem e alguns conseguem emprego tech!
+        for (let k = 0; k < Math.min(25, alive.length); k++) {
+          const p = alive[Math.floor(this.rng() * alive.length)];
+          p.happiness = Math.min(100, p.happiness + 2);
+          if (!p.employed && p.age >= 18 && p.age < 60 && this.rng() < 0.08) {
+            p.employed = true;
+            p.job = st.kind === 'saas' ? 'Dev IA (SaaS)' : 'Dev de Jogos IA';
+            p.salary = Math.max(p.salary, 4200);
+            st.jobsCreated++;
+            this.addCitizenHistory(p, `Contratado por ${st.name} (${c.name})`);
+          }
+        }
+        if (this.rng() < 0.35) {
+          this.newspaperHeadline = `🎮 MUNDO DAS IAs: ${st.name} de ${c.name} alcança ${st.users} usuários e aquece a cidade!`;
+        }
+      } else {
+        // Caminho sombrio: tira empregos, endivida moradores, derruba confianca e pode gerar multa/protesto!
+        this.state.aiTrust = Math.max(0, this.state.aiTrust - 3.8);
+        this.economyIndex = Math.max(55, this.economyIndex - 0.5);
+        for (let k = 0; k < Math.min(30, alive.length); k++) {
+          const p = alive[Math.floor(this.rng() * alive.length)];
+          p.happiness = Math.max(10, p.happiness - 3);
+          const drain = Math.min(p.money, 140 + Math.round(this.rng() * 180));
+          p.money -= drain;
+          if (p.money < 100) p.debt += 180;
+          if (p.employed && p.socialClass !== 'rich' && this.rng() < 0.025) {
+            p.employed = false;
+            this.addCitizenHistory(p, `Perdeu emprego para automação de ${st.name}`);
+          }
+        }
+        if (this.state.aiTrust < 30 && this.rng() < 0.22) {
+          const fine = Math.round(Math.min(c.money * 0.25, 45000));
+          c.money = Math.max(0, c.money - fine);
+          this.activeEvents.protesto = Math.max(this.activeEvents.protesto, 2);
+          this.addCitizenHistory(c, `⚖️ Multado em ${formatBRL(fine)} por danos sociais da IA`);
+          if (c.isVip) {
+            this.logEvent(`📢 Revolta na cidade! Prefeitura multou ${st.name} em ${formatBRL(fine)} após queda na confiança das IAs (${Math.round(this.state.aiTrust)}%).`, 'bad', c.id, {
+              caption: '⚖️ MULTA POR IA SOMBRIA',
+              captionSub: `Protestos na Praça · Confiança na IA caiu para ${Math.round(this.state.aiTrust)}%`,
+              captionColor: 'red',
+              sfx: 'alert'
+            });
+          }
+        }
+        if (this.rng() < 0.35) {
+          this.newspaperHeadline = `☠️ POLÊMICA IA: ${st.name} lucra alto mas gera demissões e revolta (Confiança ${Math.round(this.state.aiTrust)}%)`;
         }
       }
     }
@@ -1327,6 +1532,36 @@
         this.state.timeBankOpen = !this.state.timeBankOpen; const on = this.state.timeBankOpen;
         this.logEvent(on ? '⏳ Banco do Tempo ABERTO na Praça Central!' : '🔒 Banco do Tempo FECHADO!', 'gold', null, {
           caption: on ? '⏳ BANCO DO TEMPO ABERTO' : '🔒 BANCO DO TEMPO FECHADO', captionSub: on ? 'Moradores podem comprar e vender anos de vida' : 'Negociações suspensas', captionColor: 'gold', focusPos: { x: 0, z: -3.5 }, sfx: 'fanfare'
+        });
+      } else if (evtId === 'toggle_ai_world') {
+        this.state.aiWorldOn = !this.state.aiWorldOn; const on = this.state.aiWorldOn;
+        if (this.state.aiTrust === undefined) this.state.aiTrust = 65;
+        this.logEvent(on ? '🤖 Era das IAs ATIVADA na cidade! Moradores podem criar jogos, SaaS e automações.' : '🔒 Uso comercial de IAs foi RESTRITO na cidade!', on ? 'gold' : 'info', null, {
+          caption: on ? '🤖 MUNDO DAS IAs ATIVO' : '🔒 IAs RESTRITAS', captionSub: on ? 'Startups de jogos, SaaS e ferramentas de IA ganham força' : 'Regulação freia projetos autônomos de IA', captionColor: on ? 'cyan' : 'gold', sfx: 'fanfare'
+        });
+      } else if (evtId === 'ai_good_boom') {
+        this.state.aiWorldOn = true;
+        this.state.aiTrust = Math.min(100, (this.state.aiTrust ?? 65) + 18);
+        this.economyIndex = Math.min(150, this.economyIndex + 11);
+        for (const c of alive) {
+          c.happiness = Math.min(100, c.happiness + 10);
+          if (c.aiStartup && c.aiStartup.alignment === 'good') { c.aiStartup.users = Math.min(980, c.aiStartup.users + 75); c.money += 18000; }
+          if (!c.employed && c.age >= 18 && c.age < 60 && this.rng() < 0.14) { c.employed = true; c.job = 'Criador com IA'; c.salary = 3800; }
+        }
+        this.logEvent('✨ Boom de IAs Positivas! Jogos e SaaS criados por moradores geram empregos e renda.', 'good', null, {
+          caption: '✨ BOOM DE IAs DO BEM', captionSub: 'Jogos, SaaS e educação com IA elevam economia e felicidade', captionColor: 'green', sfx: 'fanfare'
+        });
+      } else if (evtId === 'ai_dark_wave') {
+        this.state.aiWorldOn = true;
+        this.state.aiTrust = Math.max(5, (this.state.aiTrust ?? 65) - 25);
+        this.economyIndex = Math.max(50, this.economyIndex - 10);
+        for (const c of alive) {
+          c.happiness = Math.max(10, c.happiness - 12);
+          if (c.aiStartup && c.aiStartup.alignment === 'evil') { c.money += 35000; c.aiStartup.users = Math.min(980, c.aiStartup.users + 90); }
+          else if (c.employed && c.socialClass !== 'rich' && this.rng() < 0.09) { c.employed = false; c.debt += 1200; this.setBubble(c, 'warn', 5); }
+        }
+        this.logEvent('☠️ Onda de IAs Sombrias! Deepfakes e automação predatória causam demissões e pânico.', 'bad', null, {
+          caption: '☠️ CRISE DAS IAs SOMBRIAS', captionSub: 'Demissões em massa e apps manipuladores derrubam confiança', captionColor: 'red', sfx: 'alert'
         });
       } else if (evtId === 'show_praca') {
         this.activeEvents.show = 3;

@@ -970,6 +970,10 @@
       sim.state = {
         betsAllowed: !!cfg.betsOn,
         timeBankOpen: !!cfg.bankOn,
+        aiWorldOn: !!cfg.aiWorldOn,
+        aiStance: cfg.aiStance || 'auto',
+        aiTrust: 68,
+        aiAdoption: cfg.aiWorldOn ? 22 : 5,
         bankTier: 1,
         yearPrice: 45000,
         startMoney,
@@ -1064,7 +1068,7 @@
       else if (eff === 'char_lose_half') { hero.money = Math.round(hero.money * 0.5); hero.investments = Math.round(hero.investments * 0.5); sim.spawnFloatText(hero.x, hero.z, '-50% SALDO', '#ff5c6c'); sim.setBubble(hero, 'debt', 5); }
       else if (eff === 'char_mayor') { sim.mayorId = hero.id; hero.job = 'Prefeito'; hero.vipTag = `PREFEITO ${hero.name.toUpperCase()}`; sim.setBubble(hero, 'trophy', 6); hero.celebrateTimer = 4; }
       else if (eff === 'char_fame') { sim.state.famous = true; hero.happiness = Math.min(100, hero.happiness + 18); sim.setBubble(hero, 'trophy', 6); }
-      else if (['pandemia', 'enchente', 'crise', 'greve', 'ubi', 'boom_btc', 'show_praca', 'toggle_bets', 'toggle_timebank'].includes(eff)) {
+      else if (['pandemia', 'enchente', 'crise', 'greve', 'ubi', 'boom_btc', 'show_praca', 'toggle_bets', 'toggle_timebank', 'toggle_ai_world', 'ai_good_boom', 'ai_dark_wave'].includes(eff)) {
         sim.triggerDirectorEvent(eff);
       }
 
@@ -1103,8 +1107,11 @@
           { label: 'progresso / foco', val: `${progPct}% · 🎯 ${focusPct}%`, color: progPct >= 100 ? '#3ddc84' : '#f6c453' },
           hero.goalCurrentStep ? { label: 'próximo passo', val: hero.goalCurrentStep.slice(0, 24) + (hero.goalCurrentStep.length > 24 ? '…' : ''), color: '#38bdf8' } : null,
           { label: 'saldo + invest.', val: fmt(hero.money + hero.investments), color: '#3ddc84' },
+          hero.aiStartup ? { label: 'empresa IA', val: `${hero.aiStartup.name} (${hero.aiStartup.users} usr)`, color: hero.aiStartup.alignment === 'evil' ? '#ff5c6c' : '#38bdf8' } : null,
+          hero.aiStartup ? { label: 'receita IA/mês', val: `${fmt(hero.aiStartup.monthlyRev)} · Conf. ${Math.round(st.aiTrust ?? 68)}%`, color: hero.aiStartup.alignment === 'evil' ? '#f45ca8' : '#3ddc84' } : null,
           hero.propertiesOwned > 0 ? { label: 'imóveis/negócios', val: `${hero.propertiesOwned}`, color: '#eab308' } : null,
           { label: 'família', val: hero.married ? `Casado(a) · ${hero.children} filho(s)` : `Solteiro(a) · ${hero.friends.length} amigos`, color: '#f45ca8' },
+          hero.aiStartup ? { badge: hero.aiStartup.alignment === 'evil' ? '☠️ IA SOMBRIA NA SOCIEDADE' : '🤖 MUNDO DAS IAs · INOVAÇÃO', cls: hero.aiStartup.alignment === 'evil' ? 'alert' : 'law' } : (st.aiWorldOn ? { badge: `🤖 MUNDO DAS IAs (${Math.round(st.aiTrust ?? 68)}% conf.)`, cls: 'law' } : null),
           hero.goalCompleted ? { badge: '🏆 OBJETIVO CONCLUÍDO!', cls: 'gold' } : null,
           st.famous ? { badge: '🔥 CELEBRIDADE NA CIDADE', cls: 'gold' } : null,
           sim.activeEvents.pandemia > 0 ? { badge: '🦠 PANDEMIA ATIVA', cls: 'alert' } : null

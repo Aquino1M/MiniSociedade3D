@@ -228,6 +228,9 @@
       <button class="evt-btn" data-evt="copa">⚽ Copa do Mundo<small>Festa + pico de apostas</small></button>
       <button class="evt-btn" data-evt="toggle_bets">🎰 Liberar/Proibir Bets<small>Muda lei das apostas</small></button>
       <button class="evt-btn" data-evt="toggle_timebank">⏳ Banco do Tempo<small>Abre/fecha venda de anos</small></button>
+      <button class="evt-btn" data-evt="toggle_ai_world">🤖 Era das IAs<small>Ativa/restringe criação com IA</small></button>
+      <button class="evt-btn" data-evt="ai_good_boom">✨ IAs do Bem<small>Jogos/SaaS geram empregos</small></button>
+      <button class="evt-btn" data-evt="ai_dark_wave">☠️ IAs Sombrias<small>Deepfakes + demissões em massa</small></button>
       <button class="evt-btn" data-evt="show_praca">🎵 Show na Praça<small>Reúne casais e amigos</small></button>
       <button class="evt-btn" data-evt="boom_btc">₿ Boom do Bitcoin<small>+80% nos investimentos</small></button>
     </div>
@@ -314,10 +317,17 @@
     <div class="modal-box creator-box">
       <div class="creator-header">
         <div>
-          <div class="launcher-badge">ESTÚDIO DE CRIAÇÃO LIVRE · SEM PRESETS</div>
+          <div class="launcher-badge">ESTÚDIO DE CRIAÇÃO LIVRE · MUNDO DAS IAs & NARRATIVAS</div>
           <h2>Crie Seu Mundo, Seu Personagem e Sua Narrativa</h2>
         </div>
         <button id="btn-close-creator" class="icon-mini big-close">✕</button>
+      </div>
+
+      <div class="creator-presets-bar">
+        <span>⚡ Carregar Modelo Rápido (100% editável):</span>
+        <button type="button" id="preset-el-gato" class="preset-pill gold">🐱 El Gato JR · Criar El Hero (Mundo das IAs)</button>
+        <button type="button" id="preset-ai-saas" class="preset-pill cyan">🤖 Startup SaaS com IA (Bem)</button>
+        <button type="button" id="preset-ai-evil" class="preset-pill red">☠️ Império IA Sombria (Caos)</button>
       </div>
 
       <div class="creator-grid">
@@ -355,9 +365,17 @@
             </label>
           </div>
           <div class="field-checks">
+            <label class="chk-label"><input id="cc-ai-world-on" type="checkbox" /> 🤖 Tema: Mundo das IAs (Jogos, SaaS e IAs na Sociedade)</label>
             <label class="chk-label"><input id="cc-bets-on" type="checkbox" /> Bets Liberadas desde o início</label>
             <label class="chk-label"><input id="cc-bank-on" type="checkbox" /> Banco do Tempo Aberto</label>
           </div>
+          <label class="field-lbl">⚡ Uso das IAs na Sociedade
+            <select id="cc-ai-stance">
+              <option value="auto" selected>🧠 IA Decide (Empatia = Bem · Ganância = Sombrio)</option>
+              <option value="good">✨ Positivo (Jogos legais, SaaS úteis & empregos)</option>
+              <option value="evil">☠️ Sombrio (Apps viciantes, deepfakes & demissões)</option>
+            </select>
+          </label>
         </div>
 
         <!-- COLUNA 2: CRIADOR DO PERSONAGEM PRINCIPAL -->
@@ -401,6 +419,9 @@
                 <option value="Professor"></option>
                 <option value="Operário"></option>
                 <option value="Programador"></option>
+                <option value="Streamer"></option>
+                <option value="Dev de Jogos (IA)"></option>
+                <option value="Fundador de SaaS"></option>
                 <option value="Influenciador"></option>
                 <option value="Empresário"></option>
                 <option value="Lavrador"></option>
@@ -445,6 +466,8 @@
             <label class="field-lbl">Modelo de Objetivo (ou Personalizado)
               <select id="cc-char-goal">
                 <option value="rich" selected>💰 Ficar Milionário & Investir</option>
+                <option value="ai_startup">🤖 Criar Empresa de Jogos / SaaS (IA)</option>
+                <option value="ai_evil">☠️ Império de IA Sombria (Lucro / Caos)</option>
                 <option value="mayor">🗳️ Virar Prefeito da Cidade</option>
                 <option value="family">❤️ Construir Família & Ajudar</option>
                 <option value="survive">🛡️ Sobreviver & Quitar Dívidas</option>
@@ -522,6 +545,9 @@
                 <option value="show_praca">🎵 Show na Praça Central</option>
                 <option value="toggle_bets">🎰 Alternar Lei das Bets</option>
                 <option value="toggle_timebank">⏳ Alternar Banco do Tempo</option>
+                <option value="toggle_ai_world">🤖 Alternar Mundo das IAs</option>
+                <option value="ai_good_boom">✨ Boom de IAs do Bem (Jogos/SaaS)</option>
+                <option value="ai_dark_wave">☠️ Crise das IAs Sombrias</option>
               </select>
             </label>
             <button type="button" id="btn-add-chapter" class="btn-small accent full">+ Adicionar Capítulo à Narrativa</button>
