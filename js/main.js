@@ -737,10 +737,24 @@
       paused = true; updatePlayBtn();
       if (typeof targetScenario === 'string' && targetScenario) {
         $('cc-target-scenario').value = targetScenario;
+        const scGoals = window.MiniSoc.scenarioGoals || {};
+        if (scGoals[targetScenario]) {
+          $('cc-char-goal').value = 'custom';
+          $('cc-char-goal-text').value = scGoals[targetScenario];
+          updateGoalPreview();
+        }
       }
       $('scenario-modal').classList.add('hidden');
       $('custom-creator-modal').classList.remove('hidden');
     };
+    $('cc-target-scenario').addEventListener('change', (e) => {
+      const scGoals = window.MiniSoc.scenarioGoals || {};
+      if (scGoals[e.target.value]) {
+        $('cc-char-goal').value = 'custom';
+        $('cc-char-goal-text').value = scGoals[e.target.value];
+        updateGoalPreview();
+      }
+    });
     $('btn-open-custom-creator').addEventListener('click', () => openCreator('custom'));
     $('btn-custom-open-hud').addEventListener('click', () => openCreator());
     document.querySelectorAll('.sc-custom-hero-btn').forEach(btn => {

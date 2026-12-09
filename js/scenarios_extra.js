@@ -2,10 +2,32 @@
   window.MiniSoc = window.MiniSoc || {};
   const fmt = (v) => window.MiniSoc.sim.formatBRL(v);
 
-  // Helper: aplica personagem criado pelo usuario como protagonista de qualquer cenario!
+  const SCENARIO_GOALS = {
+    meteor_10y: 'Construir bunkers e juntar R$ 200 mil para sobreviver ao meteoro de 2036',
+    pandemic_city: 'Combater a pandemia sem vacina, salvar doentes e proteger a economia',
+    water_end: 'Construir cisternas comunitárias e salvar a água da represa antes da seca',
+    secret_prophet: 'Alertar a cidade sobre o colapso de 2031 e proteger patrimônio antes do desastre',
+    knows_simulation: 'Descobrir glitches na cidade e despertar 250 moradores da simulação',
+    melting_money: 'Proteger patrimônio comprando 3 imóveis antes que o dinheiro derreta -5%/semana',
+    pyramid_scheme: 'Expandir a pirâmide financeira e lucrar milhões antes do colapso',
+    no_money: 'Viver sem dinheiro realizando trocas, cooperação e construindo família',
+    ai_government: 'Prosperar sob governo da IA por 100 anos mantendo liberdade e carreira',
+    no_internet: 'Construir laços reais, casar e prosperar 10 anos sem internet',
+    one_knows_meteor: 'Convencer moradores do meteoro secreto e construir bunkers para sobreviver',
+    one_knows_cure: 'Usar a cura secreta da pandemia para salvar moradores ou faturar R$ 1 milhão',
+    one_knows_lottery: 'Usar o almanaque secreto de prêmios para ficar milionário e ajudar a cidade',
+    one_knows_water: 'Alertar a cidade sobre a seca e construir cisternas antes que a água acabe'
+  };
+  window.MiniSoc.scenarioGoals = Object.assign(window.MiniSoc.scenarioGoals || {}, SCENARIO_GOALS);
+
+  // Helper: aplica personagem criado pelo usuario e garante o objetivo tematico do cenario!
   function applyCustomHeroIfProvided(sim, fallbackHero, opts) {
     const cfg = opts && opts.customConfig;
-    if (!cfg || !cfg.char) return fallbackHero;
+    const defaultGoal = SCENARIO_GOALS[sim.scenarioId] || 'Prosperar e cumprir o desafio do cenário';
+    if (!cfg || !cfg.char) {
+      sim.setCitizenGoal(fallbackHero.id, defaultGoal, 'custom', 'strict');
+      return fallbackHero;
+    }
     const ch = cfg.char;
     const fullName = (ch.name || fallbackHero.fullName).trim();
     const firstName = fullName.split(' ')[0] || fallbackHero.name;
@@ -34,7 +56,8 @@
       fallbackHero.traits.empathy = Number(ch.traits.empathy ?? fallbackHero.traits.empathy);
       fallbackHero.traits.charisma = Number(ch.traits.charisma ?? fallbackHero.traits.charisma);
     }
-    sim.setCitizenGoal(fallbackHero.id, ch.goalText || '', ch.goal || 'custom', ch.focusMode || 'strict');
+    const chosenGoal = (ch.goalText && ch.goalText.trim()) ? ch.goalText.trim() : defaultGoal;
+    sim.setCitizenGoal(fallbackHero.id, chosenGoal, ch.goal || 'custom', ch.focusMode || 'strict');
     return fallbackHero;
   }
 

@@ -38,6 +38,8 @@
       sim.vips = { mateus, teresa, diego, davi, antonia };
       const pGreed = 35 + Math.round(sim.rng() * 60), pCaution = 20 + Math.round(sim.rng() * 70), pEmpathy = 30 + Math.round(sim.rng() * 65), pTalkative = 25 + Math.round(sim.rng() * 70);
       mateus.traits.greed = pGreed; mateus.traits.caution = pCaution; mateus.traits.empathy = pEmpathy;
+      sim.setCitizenGoal(mateus.id, 'Usar memórias do futuro para ficar milionário (R$ 1 milhão) e salvar a família', 'rich', 'strict');
+      sim.setCitizenGoal(teresa.id, 'Quitar dívidas de R$ 11 mil e cuidar da saúde', 'survive', 'balanced');
 
       sim.state = {
         monthIdx: 0, btcOwned: 0, btcPrice: 3200, magaluShares: 0, magaluValue: 0, predictionsValidPct: 100, failedPredictions: 0,
@@ -355,6 +357,9 @@
       Object.assign(marcos, { name: 'Marcos', fullName: 'Marcos Almeida', age: 24, job: 'Médico', salary: 8800, money: 28000, archId: 6, isVip: true, vipTag: 'Marcos', vipColor: '#f45ca8', workX: 12, workZ: -7, workPlaceName: 'Hospital' });
       marcos.traits.charisma = 96; marcos.traits.greed = 88; marcos.traits.impulsivity = 78;
       sim.vips = { henrique, julia, rogerio, marcos };
+      sim.setCitizenGoal(henrique.id, 'Quitar dívidas, parar de apostar e sustentar a família', 'survive', 'balanced');
+      sim.setCitizenGoal(rogerio.id, 'Expandir o Mercadinho e juntar R$ 200 mil', 'rich', 'strict');
+      sim.setCitizenGoal(marcos.id, 'Lucrar com divulgação de apostas e virar Prefeito da cidade', 'mayor', 'strict');
 
       sim.state = {
         betsAllowed, betPromoBoost: 0, totalWagered: 0, totalLostToHouse: 0, activeBettors: 0, atRiskCount: 0,
@@ -589,6 +594,8 @@
       const sandra = sim.citizens[2];
       Object.assign(sandra, { name: 'Sandra', fullName: 'Sandra Santos', age: 1, isFemale: true, socialClass: 'poor', job: 'Criança', salary: 0, money: 0, debt: 0, naturalDeathAge: 69, effectiveDeathAge: 69, archId: 4, isVip: true, vipTag: 'SANDRA', vipColor: '#38bdf8' });
       sim.vips = { julia, anderson, sandra };
+      sim.setCitizenGoal(julia.id, 'Comprar anos de vida e manter saúde e império empresarial', 'health', 'strict');
+      sim.setCitizenGoal(anderson.id, 'Quitar dívida de R$ 24 mil sem perder anos de vida da família', 'survive', 'balanced');
 
       sim.state = {
         timeBankOpen: true, bankClosedMonths: 0, bankTier: 1, yearPrice: 45000, yearsTraded: 0, moneyTraded: 0,
@@ -779,6 +786,7 @@
       sim.startYear = 2026; sim.year = 2026; sim.month = 0; sim.day = 1; sim.totalYears = 0;
       const pref = sim.citizens[sim.mayorId];
       pref.isVip = true; pref.vipTag = `PREFEITO ${pref.name.toUpperCase()}`; pref.vipColor = '#f6c453';
+      sim.setCitizenGoal(pref.id, 'Fazer 8 aliados, juntar R$ 200 mil e manter a cidade forte como Prefeito', 'mayor', 'balanced');
       sim.state = { betsAllowed: false, timeBankOpen: false, bankTier: 1, totalDebt: 0, gdp: 12000000 };
       sim.logEvent('🌍 Sandbox Livre! Os 1.000 moradores têm rotina 24h, empregos, famílias e decisões próprias.', 'good', pref.id, {
         caption: '🌍 MINI CIDADE AUTÔNOMA', captionSub: 'Clique em qualquer morador para acompanhar a vida dele!', captionColor: 'green', sfx: 'fanfare'

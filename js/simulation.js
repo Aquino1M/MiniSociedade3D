@@ -65,10 +65,15 @@
     if (mMilhao) return Math.round(parseFloat(mMilhao[1].replace(',', '.')) * 1000000);
     const mMil = norm.match(/(\d+(?:[.,]\d+)?)\s*(mil\b|k\b)/);
     if (mMil) return Math.round(parseFloat(mMil[1].replace(',', '.')) * 1000);
-    const mRaw = norm.match(/r\$\s*([\d.]+)/) || norm.match(/\b(\d{4,9})\b/);
-    if (mRaw) {
-      const cleaned = Number(mRaw[1].replace(/\./g, ''));
+    const mBRL = norm.match(/r\$\s*([\d.]+)/) || norm.match(/([\d.]+)\s*reais\b/);
+    if (mBRL) {
+      const cleaned = Number(mBRL[1].replace(/\./g, ''));
       if (cleaned >= 500) return cleaned;
+    }
+    const mRaw = norm.match(/\b(\d{4,9})\b/);
+    if (mRaw) {
+      const cleaned = Number(mRaw[1]);
+      if (cleaned >= 500 && (cleaned < 1800 || cleaned > 2500)) return cleaned;
     }
     return null;
   }
@@ -85,15 +90,24 @@
     const forbidBets = /(sem\s+bet|nao\s+apostar|nunca\s+apostar|longe\s+das?\s+aposta|parar\s+de\s+apostar|sem\s+aposta|largar\s+bet)/.test(norm);
     const wantsBets = !forbidBets && /(aposta|bets?\b|cassino|tigrinho|sorte\s+grande)/.test(norm);
     const wantsDebtFree = /(divida|quitar|nome\s+limpo|limpar\s+nome|vermelho|sem\s+dever|sobreviv|estabil|pagar\s+tudo|sair\s+do\s+buraco)/.test(norm);
-    const wantsMayor = /(prefeit|eleic|politic|govern|presidente|liderar|mandar\s+na\s+cidade|vereador|poder\s+publico)/.test(norm);
+    const wantsMayor = !/(governo\s+da\s+ia|sob\s+governo)/.test(norm) && /(prefeit|eleic|politic|govern|presidente|liderar|mandar\s+na\s+cidade|vereador|poder\s+publico)/.test(norm);
     const wantsProperties = /(imove|casa\b|casas\b|mansao|predio|terreno|aluguel|renda\s+passiva|apartamento|construtora)/.test(norm);
     const wantsFamily = /(casar|casamento|familia|filho|esposa|marido|amor|ajudar|doar|caridade|comunidade|feliz|felicidade|amigo|popular|famoso|celebridade)/.test(norm);
     const wantsCareer = /(carreira|promoc|salario|chefe|diretor|estud|formar|faculdade|diploma|profiss|subir\s+de\s+cargo|trabalh|sucesso\s+profissional|medico|advogado|engenheiro|programador)/.test(norm);
     const wantsHealth = /(saude|saudavel|viver\s+muito|longevidade|anos\s+de\s+vida|banco\s+do\s+tempo|esporte|cuidar\s+da\s+vida)/.test(norm);
-    const wantsWealth = /(milion|bilion|rico|riqueza|fortuna|patrimon|juntar|invest|bitcoin|cripto|bolsa|lucro|enriquec|economiz|poupar|negocio|empresa|padaria|loja|comercio|empreend|faturar|dinheiro)/.test(norm);
+    const wantsWealth = !/(sem\s+dinheiro)/.test(norm) && /(milion|bilion|rico|riqueza|fortuna|patrimon|juntar|invest|bitcoin|cripto|bolsa|lucro|enriquec|economiz|poupar|negocio|empresa|padaria|loja|comercio|empreend|faturar|dinheiro)/.test(norm);
     const wantsAIStartup = /(jogo|jogos|game|el\s*hero|saas|startup|aplicativo|\bapp\b|software|\bia\b|\bias\b|inteligencia\s+artificial|tecnologia|streamer|stramer|estudio|programar|desenvolv)/.test(norm);
     const wantsAIEvil = /(ruim|mal\b|sombri|golpe|viciar|viciante|manipul|deepfake|destruir|dominar|caos|hackear|explorar|monopolio|demitir|a\s+qualquer\s+custo)/.test(norm);
     const wantsAIGood = !wantsAIEvil && /(legal|bem\b|positivo|util|divertid|etico|educacao|salvar|benefici|referencia|inspirar|inovac|sucesso\s+honesto)/.test(norm);
+    const wantsCure = /(cura|remedio|vacina|pandemia|curar|salvar\s+doentes|salvar\s+vidas|distribuir\s+doses)/.test(norm);
+    const wantsBunker = /(bunker|abrigo|meteoro|fim\s+do\s+mundo|impacto)/.test(norm);
+    const wantsCistern = /(cisterna|represa|agua|seca|racionamento)/.test(norm);
+    const wantsProphet = /(futuro|profecia|2031|almanaque|loteria|previs|bilhete)/.test(norm);
+    const wantsMatrix = /(simulacao|glitch|matrix|despertar|sistema\s+3d)/.test(norm);
+    const wantsPyramid = /(piramide|esquema|milhoes\s+na\s+tela|captar\s+vitimas)/.test(norm);
+    const wantsBarter = /(sem\s+dinheiro|escambo|troca\s+direta|cooperacao)/.test(norm);
+    const wantsAIGov = /(governo\s+da\s+ia|ia\s+govern|liberdade\s+humana|100\s+anos\s+de\s+ia)/.test(norm);
+    const wantsOffline = /(sem\s+internet|offline|encontros\s+reais)/.test(norm);
 
     const parsedAmount = parseBRLFromText(norm);
     let targetMoney = 0;
@@ -106,6 +120,16 @@
     let aiProductName = '';
     const mElHero = displayText.match(/el\s*hero/i);
     if (mElHero) aiProductName = 'El Hero';
+
+    if (wantsCure) { intents.push('cure'); tags.push('💊 Cura da Pandemia'); }
+    if (wantsBunker) { intents.push('bunker'); tags.push('☄️ Bunkers & Sobrevivência'); }
+    if (wantsCistern) { intents.push('cistern'); tags.push('💧 Salvar Água / Cisternas'); }
+    if (wantsProphet) { intents.push('prophet'); tags.push('🔮 Previsão / Segredo'); }
+    if (wantsMatrix) { intents.push('matrix'); tags.push('🧠 Despertar da Simulação'); }
+    if (wantsPyramid) { intents.push('pyramid'); tags.push('🏛️ Esquema / Pirâmide'); }
+    if (wantsBarter) { intents.push('barter'); tags.push('🤝 Economia de Trocas'); }
+    if (wantsAIGov) { intents.push('ai_gov'); tags.push('🤖 Era IA Governante'); }
+    if (wantsOffline) { intents.push('offline'); tags.push('📵 Vida Offline'); }
 
     if (wantsAIStartup) {
       intents.push('ai_startup');
@@ -201,6 +225,7 @@
       aiProductKind,
       aiProductName,
       forbidBets: forbidBets || !wantsBets,
+      explicitForbidBets: forbidBets,
       wantsBets,
       preferredPlace
     };
@@ -214,10 +239,16 @@
 
     if (gp.intents.includes('debt_free')) {
       const totalDebt = c.debt + c.loanSharkDebt;
-      const baseDebt = Math.max(totalDebt, c.initialGoalDebt || 5000);
-      const score = totalDebt <= 0 ? 1 : Math.max(0, 1 - totalDebt / baseDebt);
-      subScores.push(score);
-      if (totalDebt > 0) pendingSteps.push(`Quitar dívida restante (${formatBRL(totalDebt)})`);
+      if ((c.initialGoalDebt || 0) > 0 || totalDebt > 0) {
+        const baseDebt = Math.max(totalDebt, c.initialGoalDebt || 5000);
+        const score = totalDebt <= 0 ? 1 : Math.max(0, 1 - totalDebt / baseDebt);
+        subScores.push(score);
+        if (totalDebt > 0) pendingSteps.push(`Quitar dívida restante (${formatBRL(totalDebt)})`);
+      } else {
+        const reserveScore = Math.min(1, (c.money + c.investments) / 15000) * 0.7 + (c.employed ? 0.3 : 0);
+        subScores.push(reserveScore);
+        if (reserveScore < 1) pendingSteps.push(`Formar reserva de R$ 15 mil (${formatBRL(c.money + c.investments)})`);
+      }
     }
     if (gp.intents.includes('wealth')) {
       const target = Math.max(1000, gp.targetMoney || 250000);
@@ -275,6 +306,70 @@
       const score = c.betNetResult > 20000 ? 1 : Math.min(0.8, Math.max(0.1, (c.betTotalWagered || 0) / 10000));
       subScores.push(score);
       if (score < 1) pendingSteps.push('Buscar lucro alto em apostas');
+    }
+    if (gp.intents.includes('cure') && sim && sim.state) {
+      const cured = sim.state.cured || sim.state.recovered || 0;
+      const vac = sim.state.vaccinePct || 0;
+      const score = Math.min(1, Math.max(cured / 220, vac / 100));
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Combater pandemia (${cured}/220 curados${vac > 0 ? ` · vacina ${Math.round(vac)}%` : ''})`);
+    }
+    if (gp.intents.includes('bunker') && sim && sim.state) {
+      const cap = sim.state.bunkerCapacity || 0;
+      const bel = sim.state.believers || 0;
+      const score = sim.state.impacted ? (c.alive ? 1 : 0) : Math.min(0.95, (cap / 350) * 0.6 + (bel / 200) * 0.4);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Garantir vagas em bunkers (${cap}/350)`);
+    }
+    if (gp.intents.includes('cistern') && sim && sim.state) {
+      const cis = sim.state.cisterns || 0;
+      const wat = sim.state.waterPct ?? 100;
+      const score = Math.min(1, (cis / 40) * 0.6 + (wat / 100) * 0.4);
+      subScores.push(score);
+      if (cis < 40) pendingSteps.push(`Construir cisternas (${cis}/40 · represa ${Math.round(wat)}%)`);
+    }
+    if (gp.intents.includes('prophet') && sim && sim.state) {
+      if (sim.scenarioId === 'one_knows_lottery') {
+        const j = sim.state.jackpotsWon || 0;
+        const score = Math.min(1, j / 4);
+        subScores.push(score);
+        if (j < 4) pendingSteps.push(`Usar almanaque (${j}/4 prêmios milionários)`);
+      } else {
+        const bel = sim.state.believers || 1;
+        const score = sim.state.crisisHit ? 1 : Math.min(0.92, bel / 220);
+        subScores.push(score);
+        if (score < 1) pendingSteps.push(`Alertar moradores sobre o futuro (${bel}/220 acreditam)`);
+      }
+    }
+    if (gp.intents.includes('matrix') && sim && sim.state) {
+      const aw = sim.state.awakened || 1;
+      const pct = sim.state.awarenessPct || 0;
+      const score = Math.min(1, (aw / 220) * 0.55 + (pct / 100) * 0.45);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Despertar moradores da simulação (${aw}/220 · ${Math.round(pct)}%)`);
+    }
+    if (gp.intents.includes('pyramid') && sim && sim.state) {
+      const vic = sim.state.victims || 0;
+      const score = sim.state.collapsed ? 1 : Math.min(0.95, vic / 350);
+      subScores.push(score);
+      if (!sim.state.collapsed) pendingSteps.push(`Captar participantes (${vic}/350 vítimas)`);
+    }
+    if (gp.intents.includes('barter') && sim && sim.state) {
+      const coop = sim.state.cooperationPct || 50;
+      const score = Math.min(1, (coop / 80) * 0.5 + (c.happiness / 100) * 0.5);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Fortalecer trocas e cooperação (${coop}%)`);
+    }
+    if (gp.intents.includes('ai_gov') && sim && sim.state) {
+      const tr = sim.state.aiTrust || 70;
+      const score = Math.min(1, (tr / 100) * 0.55 + (c.happiness / 100) * 0.45);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Equilibrar governo da IA (confiança ${Math.round(tr)}%)`);
+    }
+    if (gp.intents.includes('offline') && sim && sim.state) {
+      const score = Math.min(1, (c.friends.length / 7) * 0.5 + (c.happiness / 100) * 0.5);
+      subScores.push(score);
+      if (score < 1) pendingSteps.push(`Fazer conexões reais (${c.friends.length}/7 amigos)`);
     }
 
     const avg = subScores.length ? subScores.reduce((a, b) => a + b, 0) / subScores.length : 0;
@@ -475,6 +570,37 @@
       pref.job = 'Prefeito'; pref.archId = 8; this.mayorId = pref.id;
       const pw = assignWorkplace('Prefeito', rng);
       pref.workX = pw.x; pref.workZ = pw.z; pref.workPlaceName = pw.place;
+
+      // Atribui objetivos realistas individuais aos 1.000 cidadaos autonomos
+      for (let i = 0; i < this.citizens.length; i++) {
+        this._assignRealisticGoal(this.citizens[i]);
+      }
+    }
+
+    _assignRealisticGoal(c) {
+      if (!c || c.age < 15) return;
+      let preset = 'career';
+      let text = 'Crescer no trabalho e alcançar estabilidade financeira';
+      if (c.debt > 1500) {
+        preset = 'survive'; text = 'Quitar dívidas, limpar o nome e organizar as contas';
+      } else if (c.traits.greed > 68) {
+        preset = 'empire'; text = 'Juntar R$ 250 mil e comprar 2 imóveis na cidade';
+      } else if (c.traits.charisma > 78 && c.age >= 24) {
+        preset = 'mayor'; text = 'Fazer 6 aliados e disputar a Prefeitura da cidade';
+      } else if (c.traits.empathy > 66) {
+        preset = 'family'; text = 'Construir família, ter filhos e ajudar amigos';
+      } else if (c.age < 22) {
+        preset = 'career'; text = 'Estudar, conseguir bom emprego e alcançar salário de R$ 6 mil';
+      } else {
+        preset = 'rich'; text = 'Economizar, investir e juntar R$ 120 mil';
+      }
+      c.lifeGoal = preset;
+      c.lifeGoalText = text;
+      c.goalProfile = parseLifeGoal(text, preset);
+      c.goalFocusMode = c.traits.caution > 55 ? 'strict' : 'balanced';
+      const ev = evaluateCitizenGoal(this, c);
+      c.goalProgress = ev.progress;
+      c.goalCurrentStep = ev.nextStep;
     }
 
     getDateLabel() {
@@ -685,10 +811,41 @@
         }
       }
 
-      if (this.activeEvents.pandemia > 0 && this.rng() < 0.78) {
+      if (this.activeEvents.pandemia > 0 && this.rng() < (c.traits.caution > 42 ? 0.85 : 0.35)) {
         c.goalState = 'sleep';
-        c.activity = '😷 Em quarentena em casa';
-        c.targetX = c.homeX; c.targetZ = c.homeZ;
+        c.activity = c.traits.caution > 42 ? '😷 Em quarentena em casa' : '🚶 Saindo apesar da pandemia';
+        if (c.traits.caution > 42) { c.targetX = c.homeX; c.targetZ = c.homeZ; return; }
+      }
+
+      // Chuva forte / tempestade: moradores fora de casa buscam abrigo!
+      if ((this.weather === 'storm' || this.weather === 'rain') && this.activeEvents.enchente <= 0 && this.rng() < (this.weather === 'storm' ? 0.72 : 0.35)) {
+        c.goalState = 'shelter_rain';
+        c.activity = this.weather === 'storm' ? '⛈️ Correndo da tempestade para casa' : '☔ Abrigando-se da chuva';
+        c.targetX = c.homeX + (this.rng() * 2 - 1);
+        c.targetZ = c.homeZ + (this.rng() * 2 - 1);
+        return;
+      }
+
+      // Reacoes autonomas realistas aos cenarios ativos
+      if ((this.scenarioId === 'water_end' || this.scenarioId === 'one_knows_water') && this.state.waterPct < 70 && this.rng() < 0.25) {
+        c.goalState = 'social';
+        c.activity = c.knowsRumor ? '🛠️ Mobilizando cisternas na Praça' : '💧 Buscando galão de água no Mercadinho';
+        c.targetX = (c.knowsRumor ? PLACES.plaza.x : PLACES.market.x) + (this.rng() * 6 - 3);
+        c.targetZ = (c.knowsRumor ? PLACES.plaza.z : PLACES.market.z + 5.2) + (this.rng() * 4 - 2);
+        return;
+      }
+      if ((this.scenarioId === 'meteor_10y' || this.scenarioId === 'one_knows_meteor') && !this.state.impacted && this.rng() < 0.22) {
+        c.goalState = c.traits.caution >= 55 ? 'work' : 'social';
+        c.activity = c.traits.caution >= 55 ? '🏗️ Trabalhando por vaga no bunker' : '🎉 Aproveitando festa na Praça';
+        c.targetX = (c.traits.caution >= 55 ? c.workX : PLACES.plaza.x) + (this.rng() * 8 - 4);
+        c.targetZ = (c.traits.caution >= 55 ? c.workZ : PLACES.plaza.z) + (this.rng() * 8 - 4);
+        return;
+      }
+      if (this.scenarioId === 'knows_simulation' && c.knowsRumor && this.rng() < 0.3) {
+        c.goalState = 'social';
+        c.activity = '👁️ Investigando glitches na Praça';
+        c.targetX = PLACES.plaza.x + (this.rng() * 10 - 5);
+        c.targetZ = PLACES.plaza.z + (this.rng() * 10 - 5);
         return;
       }
 
@@ -789,7 +946,43 @@
         return true;
       }
 
-      if (ints.includes('wealth') || ints.includes('debt_free') || ints.includes('properties') || ints.includes('career')) {
+      if (ints.includes('cure')) {
+        c.goalState = 'hospital';
+        c.activity = '💊 Distribuindo/pesquisando cura no Hospital';
+        c.targetX = PLACES.hospital.x + (this.rng() * 5 - 2.5);
+        c.targetZ = PLACES.hospital.z + 5.2;
+        return true;
+      }
+      if (ints.includes('bunker') || ints.includes('cistern') || ints.includes('prophet') || ints.includes('matrix')) {
+        c.goalState = 'social';
+        const actMap = {
+          bunker: '☄️ Alertando sobre meteoro e bunkers',
+          cistern: '💧 Mobilizando cisternas contra a seca',
+          prophet: '🔮 Alertando moradores na Praça',
+          matrix: '👁️ Testando glitches e despertando cidadãos'
+        };
+        const hit = ints.find(k => actMap[k]);
+        c.activity = actMap[hit];
+        c.targetX = PLACES.plaza.x + (this.rng() * 12 - 6);
+        c.targetZ = PLACES.plaza.z + (this.rng() * 12 - 6);
+        return true;
+      }
+      if (ints.includes('pyramid')) {
+        c.goalState = 'social';
+        c.activity = '🏛️ Captando investidores na Praça';
+        c.targetX = PLACES.plaza.x + (this.rng() * 10 - 5);
+        c.targetZ = PLACES.plaza.z + (this.rng() * 10 - 5);
+        return true;
+      }
+      if (ints.includes('barter') || ints.includes('offline')) {
+        c.goalState = 'social';
+        c.activity = ints.includes('barter') ? '🤝 Fazendo trocas diretas na Praça' : '📵 Conversando ao vivo na Praça';
+        c.targetX = PLACES.plaza.x + (this.rng() * 12 - 6);
+        c.targetZ = PLACES.plaza.z + (this.rng() * 12 - 6);
+        return true;
+      }
+
+      if (ints.includes('wealth') || ints.includes('debt_free') || ints.includes('properties') || ints.includes('career') || ints.includes('ai_gov')) {
         c.goalState = 'goal_hustle';
         c.activity = ints.includes('debt_free')
           ? `🎯 Renda extra p/ quitar dívidas (${c.workPlaceName})`
@@ -903,7 +1096,12 @@
       b.needs.social = Math.min(100, b.needs.social + 18);
 
       if (a.knowsRumor && !b.knowsRumor) {
-        b.knowsRumor = true; b.activity = `🗣️ Ouvindo novidade de ${a.name}`; this.setBubble(b, 'question', 3);
+        b.knowsRumor = true;
+        const rumorMsg = this.scenarioId === 'knows_simulation' ? `👁️ Ouvindo sobre glitches de ${a.name}`
+          : (this.scenarioId === 'one_knows_meteor' ? `☄️ Ouvindo alerta do meteoro de ${a.name}`
+            : (this.scenarioId === 'one_knows_water' ? `💧 Ouvindo alerta da seca de ${a.name}`
+              : `🗣️ Ouvindo novidade de ${a.name}`));
+        b.activity = rumorMsg; this.setBubble(b, 'question', 3);
       } else if (b.knowsRumor && !a.knowsRumor) {
         a.knowsRumor = true; a.activity = `🗣️ Ouvindo novidade de ${b.name}`; this.setBubble(a, 'question', 3);
       } else {
@@ -914,11 +1112,23 @@
       if (!b.friends.includes(a.id) && b.friends.length < 8) b.friends.push(a.id);
       if (a.bestFriendId === null && a.friends.length >= 2) a.bestFriendId = b.id;
 
-      if (a.traits.empathy > 76 && a.money > 2500 && b.money < 120 && b.needs.hunger > 60 && this.rng() < 0.25) {
-        a.money -= 200; b.money += 200; b.happiness = Math.min(100, b.happiness + 10);
+      // Indicacao real de emprego entre amigos!
+      if (a.employed && !b.employed && b.age >= 18 && b.age < 64 && a.traits.empathy > 56 && this.economyIndex >= 75 && this.rng() < 0.08) {
+        b.employed = true;
+        b.job = b.educationLevel >= 3 ? JOBS_RICH[Math.floor(this.rng() * JOBS_RICH.length)] : JOBS_MID[Math.floor(this.rng() * JOBS_MID.length)];
+        b.salary = b.educationLevel >= 3 ? 7500 : 2800;
+        const w = assignWorkplace(b.job, this.rng);
+        b.workX = w.x; b.workZ = w.z; b.workPlaceName = w.place;
+        b.happiness = Math.min(100, b.happiness + 15);
+        this.setBubble(b, 'money', 4);
+        this.addCitizenHistory(b, `Conseguiu emprego de ${b.job} por indicação de ${a.name}`);
+      }
+
+      if (a.traits.empathy > 68 && a.money > 1500 && b.money < 120 && b.needs.hunger > 58 && this.rng() < 0.28) {
+        a.money -= 180; b.money += 180; b.needs.hunger = Math.max(20, b.needs.hunger - 30); b.happiness = Math.min(100, b.happiness + 10);
         this.setBubble(a, 'heart', 3.5);
-        this.spawnFloatText(b.x, b.z, '+R$ 200 AMIGO', '#4ade80');
-        this.addCitizenHistory(b, `Recebeu R$ 200 de ajuda do amigo ${a.name}`);
+        this.spawnFloatText(b.x, b.z, '+R$ 180 AMIGO', '#4ade80');
+        this.addCitizenHistory(b, `Recebeu R$ 180 de ajuda do amigo ${a.name}`);
       }
 
       if (a.age >= 20 && b.age >= 20 && Math.abs(a.age - b.age) <= 11 && a.partnerId === null && b.partnerId === null && a.isFemale !== b.isFemale) {
@@ -961,6 +1171,36 @@
           const w = assignWorkplace(c.job, this.rng);
           c.workX = w.x; c.workZ = w.z; c.workPlaceName = w.place;
           this.addCitizenHistory(c, `Formou-se na Escola e virou ${c.job}`);
+          if (!c.isVip) this._assignRealisticGoal(c);
+        }
+
+        // Moradores desabrigados tentam reconstruir a casa quando juntam reserva
+        if (c.houseLost && c.money >= 22000 && this.activeEvents.enchente <= 0 && this.rng() < 0.25) {
+          c.houseLost = false; c.evicted = false; c.money -= 18000;
+          const nh = snapToSidewalk(0, 0, this.rng);
+          c.homeX = nh.x; c.homeZ = nh.z;
+          c.happiness = Math.min(100, c.happiness + 18);
+          this.addCitizenHistory(c, '🏡 Reconstruiu a casa própria após a enchente!');
+        }
+
+        // Apoio mutuo entre casais (divide despesas/dinheiro)
+        if (c.married && c.partnerId !== null) {
+          const partner = this.citizens[c.partnerId];
+          if (partner && partner.alive && c.money > 2000 && partner.money < 150) {
+            const share = Math.round(c.money * 0.2);
+            c.money -= share; partner.money += share;
+          }
+        }
+
+        // Pobreza extrema e desespero -> pequeno furto realista ou ajuda da igreja
+        if (!c.isVip && c.age >= 18 && !c.employed && c.money < 20 && c.needs.hunger > 75 && this.rng() < 0.04) {
+          if (c.traits.caution < 35 && c.traits.empathy < 40) {
+            c.money += 180; this.crimesCount++;
+            this.addCitizenHistory(c, '🚨 Cometeu pequeno furto por desespero');
+          } else {
+            c.money += 120; c.needs.hunger = Math.max(25, c.needs.hunger - 40);
+            this.addCitizenHistory(c, '⛪ Recebeu cesta básica solidária na Igreja');
+          }
         }
 
         // Rendimento de investimentos e imoveis passivos
@@ -1024,8 +1264,8 @@
             this.logEvent(`👶 Nasceu ${babySlot.fullName}, filho(a) de ${c.name}${partner ? ' e ' + partner.name : ''}!`, 'life', c.id);
           }
         }
-        // Executa IA de Objetivo Personalizado + Assistente de Foco (anti-desvio)
-        if (c.goalProfile) {
+        // Executa IA de Objetivo Personalizado + Assistente de Foco (protagonista/VIP sempre; cidadaos comuns em ritmo realista)
+        if (c.goalProfile && (c.isVip || (i % 4 === this.month % 4))) {
           this._applyGoalMonthlyAI(c, isNewYear);
         }
       }
@@ -1072,8 +1312,8 @@
         this.addCitizenHistory(c, `🎯 Assistente de Foco corrigiu rota para "${gp.rawText.slice(0, 42)}"`);
       }
 
-      // Bloqueio de apostas fora de foco (se bets estiverem liberadas)
-      if (this.state && this.state.betsAllowed && gp.forbidBets && mode !== 'free') {
+      // Bloqueio de apostas fora de foco (apenas se proibido explicitamente ou VIP em foco forte)
+      if (this.state && this.state.betsAllowed && (gp.explicitForbidBets || (c.isVip && gp.forbidBets && mode === 'strict')) && mode !== 'free') {
         if (c.bettingActive || c.betAddicted) {
           c.bettingActive = false;
           c.betAddicted = false;
@@ -1157,10 +1397,10 @@
         }
       }
 
-      // 5. Politica / Virar Prefeito
+      // 5. Politica / Virar Prefeito (protagonista VIP disputa; nao-VIP ganha carisma p/ eleicao da cidade)
       if (ints.includes('mayor') && this.mayorId !== c.id) {
         c.traits.charisma = Math.min(100, c.traits.charisma + 0.8 * focusMult);
-        if (isNewYear && (this.year - this.startYear) % 2 === 0 && this.year > this.startYear) {
+        if (c.isVip && isNewYear && (this.year - this.startYear) % 2 === 0 && this.year > this.startYear) {
           const winChance = (0.28 + c.traits.charisma / 180 + Math.min(0.25, c.friends.length * 0.03)) * focusMult;
           if (this.rng() < winChance) {
             this.mayorId = c.id;
@@ -1652,7 +1892,7 @@
 
       this.aiThinkTimer -= dt;
       if (this.aiThinkTimer <= 0) {
-        this.aiThinkTimer = 0.65;
+        this.aiThinkTimer = simSpeed >= 20 ? 0.3 : 0.55;
         this._processSocialEncounters();
       }
 
@@ -1682,8 +1922,9 @@
             this._onArrivedAtGoal(c);
           }
         } else {
-          const rainMult = this.weather === 'storm' ? 1.25 : 1.0; // andam mais rapido na tempestade!
-          const spd = c.speed * moveScale * rainMult * (isStrike ? 0.65 : 1.0);
+          const rainMult = (this.weather === 'storm' || this.weather === 'rain') ? 1.25 : 1.0;
+          const healthMult = c.needs.health < 45 ? 0.68 : 1.0;
+          const spd = c.speed * moveScale * rainMult * healthMult * (isStrike ? 0.65 : 1.0);
           const step = Math.min(dist, spd * dt);
           c.x += (dx / dist) * step; c.z += (dz / dist) * step;
           if (Math.abs(dx) > 0.05) c.facing = dx > 0 ? 1 : -1;
