@@ -34,7 +34,7 @@
   });
 
   let sim = null, viewingTwin = false, renderer3d = null, paused = false, simSpeed = 1;
-  let selectedCitizenId = null, vipCycleIdx = 0, lastHudTime = 0, captionTimer = null, phoneTimer = null, summaryShownForSim = false;
+  let selectedCitizenId = null, companyModalCitizenId = null, lastRankingHtml = '', vipCycleIdx = 0, lastHudTime = 0, captionTimer = null, phoneTimer = null, summaryShownForSim = false;
   let chronicleFilter = 'all';
   let rightTab = 'main'; // 'main' | 'top'
   let lastCustomConfig = null;
@@ -105,8 +105,8 @@
   function startScenario(scenarioId, seed, hideModal = true, customConfig = null) {
     logEvent('INFO', `Iniciando cenario: ${scenarioId}`, { seed, hideModal });
     try {
-      viewingTwin = false; summaryShownForSim = false; selectedCitizenId = null; closeInspector();
-      $('summary-modal').classList.add('hidden'); $('events-drawer').classList.add('hidden'); $('hud-twin-indicator').classList.add('hidden');
+      viewingTwin = false; summaryShownForSim = false; selectedCitizenId = null; companyModalCitizenId = null; lastRankingHtml = ''; closeInspector();
+      $('summary-modal').classList.add('hidden'); $('company-modal').classList.add('hidden'); $('events-drawer').classList.add('hidden'); $('hud-twin-indicator').classList.add('hidden');
       if (customConfig) lastCustomConfig = customConfig;
 
       sim = new CitySimulation(scenarioId, Number(seed) || 2026, { customConfig: scenarioId === 'custom' ? (customConfig || lastCustomConfig) : null });
@@ -212,30 +212,38 @@
         : `<div class="r-row"><div class="r-label"><span class="r-swatch" style="background:${r.color || '#94a3b8'}"></span>${r.label}</div><div class="r-val">${r.val}</div></div>`
       ).join('');
     } else {
-      $('hud-right-title').textContent = 'TOP 5 MAIS RICOS';
+      $('hud-right-title').textContent = 'RANKING · TOP 5';
       $('hud-right-rows').classList.add('hidden');
       $('hud-right-ranking').classList.remove('hidden');
-      const { richest } = activeSim.getRankings();
-      $('hud-right-ranking').innerHTML = richest.map((c, idx) => `
+      const { richest, indebted } = activeSim.getRankings();
+      const richRows = richest.map((c, idx) => {
+        const hasBiz = !!activeSim.getCitizenCompanyInfo(c.id);
+        return `
         <div class="r-row clickable" data-rank-cid="${c.id}">
-          <div class="r-label"><span class="r-swatch" style="background:#f6c453"></span>#${idx + 1} ${c.name} (${c.age})</div>
+          <div class="r-label"><span class="r-swatch" style="background:#f6c453"></span>#${idx + 1} ${c.name} (${c.age})${hasBiz ? ' 🏢' : ''}</div>
           <div class="r-val" style="color:#4ade80">${formatBRL(c.money + c.investments)}</div>
-        </div>
-      `).join('');
-      $('hud-right-ranking').querySelectorAll('[data-rank-cid]').forEach(el => {
-        el.addEventListener('click', () => {
-          const cid = Number(el.dataset.rankCid);
-          openInspector(cid);
-          const c = activeSim.citizens[cid];
-          if (c) renderer3d.focusOn(c.x, c.z, 26);
-        });
-      });
+        </div>`;
+      }).join('');
+      const debtRows = indebted.filter(c => (c.debt + c.loanSharkDebt) > 0).map((c, idx) => `
+        <div class="r-row clickable" data-rank-cid="${c.id}">
+          <div class="r-label"><span class="r-swatch" style="background:#ff5c6c"></span>#${idx + 1} ${c.name} (${c.age})</div>
+          <div class="r-val" style="color:#ff5c6c">-${formatBRL(c.debt + c.loanSharkDebt)}</div>
+        </div>`).join('');
+      const nextHtml = `<div class="rank-section-hdr">💰 Mais Ricos</div>${richRows}`
+        + (debtRows ? `<div class="rank-section-hdr">💸 Mais Endividados</div>${debtRows}` : '');
+      if (nextHtml !== lastRankingHtml) {
+        lastRankingHtml = nextHtml;
+        $('hud-right-ranking').innerHTML = nextHtml;
+      }
     }
 
     $('hud-bottom-left').innerHTML = hud.kpis.map(k => `<div class="kpi-card"><div class="kpi-title">${k.title}</div><div class="kpi-value ${k.cls || ''}">${k.val}</div><div class="kpi-sub">${k.sub || ''}</div></div>`).join('');
     drawLiveSparkline(activeSim.historySeries);
     drawMinimap(activeSim);
     if (selectedCitizenId !== null) renderInspectorData(activeSim, selectedCitizenId);
+    if (companyModalCitizenId !== null && !$('company-modal').classList.contains('hidden')) {
+      renderCompanyModal(activeSim, companyModalCitizenId);
+    }
   }
 
   function drawLiveSparkline(series) {
@@ -333,6 +341,17 @@
     $('insp-activity').textContent = c.activity || '🚶 Caminhando pela cidade';
     window.MiniSoc.sprites.drawPortrait($('inspector-avatar'), c.archId);
 
+    const compBtn = $('btn-view-company');
+    const compInfo = activeSim.getCitizenCompanyInfo(id);
+    if (compInfo) {
+      compBtn.classList.remove('hidden', 'warn', 'bad');
+      if (compInfo.statusCls === 'warn') compBtn.classList.add('warn');
+      else if (compInfo.statusCls === 'bad') compBtn.classList.add('bad');
+      compBtn.innerHTML = `<span>🏢 Ver Empresa: ${compInfo.name}</span><small>${compInfo.statusText}</small>`;
+    } else {
+      compBtn.classList.add('hidden');
+    }
+
     const extra = activeSim.scenarioId === 'time_bank'
       ? `<div class="insp-stat-pill"><span>Expectativa</span><b>${c.effectiveDeathAge} anos</b></div><div class="insp-stat-pill"><span>Anos +/-</span><b>+${c.yearsBought} / -${c.yearsSold}</b></div>`
       : `<div class="insp-stat-pill"><span>Dívida</span><b style="color:${c.debt > 0 ? '#ff5c6c' : '#3ddc84'}">${formatBRL(c.debt + c.loanSharkDebt)}</b></div><div class="insp-stat-pill"><span>Felicidade</span><b>${c.happiness}/100</b></div>`;
@@ -386,6 +405,63 @@
     const traits = [['Ganância', c.traits.greed, '#f6c453'], ['Cautela', c.traits.caution, '#4da3ff'], ['Empatia', c.traits.empathy, '#3ddc84'], ['Impulsiv.', c.traits.impulsivity, '#f45ca8']];
     $('insp-traits').innerHTML = traits.map(([l, v, col]) => `<div class="trait-row"><span>${l}</span><div class="trait-bar"><div class="trait-fill" style="width:${v}%;background:${col}"></div></div></div>`).join('');
     $('insp-history').innerHTML = c.history.length ? c.history.map(h => `<div>• ${h}</div>`).join('') : `<div style="opacity:.6">Local de trabalho: ${c.workPlaceName} · ${c.betAddicted ? 'Viciado em apostas' : (c.dirtyName ? 'Nome sujo' : 'Vida estável')}</div>`;
+  }
+
+  function openCompanyModal(citizenId) {
+    const s = getActiveSim();
+    if (!s) return;
+    const info = s.getCitizenCompanyInfo(citizenId);
+    if (!info) return;
+    companyModalCitizenId = citizenId;
+    $('comp-feedback').classList.add('hidden');
+    renderCompanyModal(s, citizenId);
+    $('company-modal').classList.remove('hidden');
+    logEvent('INFO', `Abrindo painel da empresa: ${info.name}`, { ownerId: citizenId, status: info.statusText, users: info.users });
+    audio.playPop();
+  }
+
+  function renderCompanyModal(activeSim, citizenId) {
+    const info = activeSim.getCitizenCompanyInfo(citizenId);
+    if (!info) { $('company-modal').classList.add('hidden'); companyModalCitizenId = null; return; }
+
+    const alignLabel = info.alignment === 'evil' ? ' · ☠️ IA Sombria' : (info.isAI ? ' · ✨ IA Positiva' : '');
+    $('comp-sector-badge').textContent = `🏢 ${info.sector.toUpperCase()} · ${info.tierName.toUpperCase()}${alignLabel}`;
+    $('comp-name').textContent = info.name;
+    $('comp-owner-meta').textContent = `Fundador(a): ${info.ownerName} · Desde ${info.foundedYear} · Valor de mercado: ${formatBRL(info.valuation)}`;
+
+    const pill = $('comp-status-pill');
+    pill.textContent = info.statusText;
+    pill.className = `comp-status-pill ${info.statusCls}`;
+
+    const riskText = info.bankrupt ? 'Falida' : (info.healthScore <= 30 ? 'Alto Risco de Falência' : (info.healthScore <= 55 ? 'Risco Moderado' : 'Risco Baixo'));
+    $('comp-health-label').textContent = `${info.healthScore}/100 · ${riskText}`;
+    $('comp-health-fill').style.width = `${info.healthScore}%`;
+
+    const profitColor = info.monthlyProfit >= 0 ? '#3ddc84' : '#ff5c6c';
+    const profitSign = info.monthlyProfit >= 0 ? '+' : '';
+    $('comp-kpis').innerHTML = [
+      { lbl: 'USUÁRIOS / CLIENTES', val: `${info.users}`, sub: `${info.userSharePct}% da cidade usando`, color: '#38bdf8' },
+      { lbl: 'RECEITA / MÊS', val: formatBRL(info.monthlyRev), sub: `Nível ${info.level}/5 (${info.tierName})`, color: '#4ade80' },
+      { lbl: 'DESPESAS / MÊS', val: formatBRL(info.monthlyExpenses), sub: `Folha + operação/servidores`, color: '#f6c453' },
+      { lbl: 'LUCRO LÍQUIDO / MÊS', val: `${profitSign}${formatBRL(info.monthlyProfit)}`, sub: info.monthlyProfit < 0 ? 'Operando no prejuízo!' : 'Saldo operacional positivo', color: profitColor },
+      { lbl: 'IMÓVEIS & SEDES', val: `${info.totalProperties}`, sub: `${info.companyProperties} da empresa · ${info.ownerProperties} do dono`, color: '#eab308' },
+      { lbl: 'CAIXA & REPUTAÇÃO', val: formatBRL(info.cashReserve), sub: `Reputação/Confiança: ${info.reputation}%`, color: info.reputation < 35 ? '#ff5c6c' : '#a78bfa' }
+    ].map(k => `<div class="sum-kpi"><div class="sk-lbl">${k.lbl}</div><div class="sk-val" style="color:${k.color};font-size:17px">${k.val}</div><div class="sk-sub">${k.sub}</div></div>`).join('');
+
+    $('comp-emp-count').textContent = String(info.employees.length);
+    const empList = $('comp-emp-list');
+    empList.innerHTML = info.employees.length
+      ? info.employees.map(emp => `
+          <div class="comp-emp-row" data-emp-id="${emp.id}">
+            <div><b>${emp.fullName}</b><br><small>${emp.job} · ${emp.age} anos</small></div>
+            <div style="color:#4ade80;font-weight:800">${formatBRL(emp.salary)}/mês</div>
+          </div>`).join('')
+      : `<div style="opacity:.65;padding:6px">Nenhum funcionário contratado ainda. Use "Contratar Funcionário" abaixo ou deixe a empresa crescer!</div>`;
+
+    const histList = $('comp-history-list');
+    histList.innerHTML = info.history.length
+      ? info.history.map(h => `<div>• ${h}</div>`).join('')
+      : `<div style="opacity:.65;padding:6px">Sem registros recentes ainda.</div>`;
   }
 
   // =========================================================================
@@ -765,9 +841,85 @@
     $('btn-music').addEventListener('click', () => { const on = audio.toggleMusic(); $('btn-music').classList.toggle('active', on); });
     $('btn-mute').addEventListener('click', () => { $('btn-mute').textContent = audio.toggleMute() ? '🔇' : '🔊'; });
 
-    // Tabs Painel Direito (Geral vs Top 5)
-    $('tab-right-main').addEventListener('click', () => { rightTab = 'main'; $('tab-right-main').classList.add('active'); $('tab-right-top').classList.remove('active'); refreshHUD(); });
-    $('tab-right-top').addEventListener('click', () => { rightTab = 'top'; $('tab-right-top').classList.add('active'); $('tab-right-main').classList.remove('active'); refreshHUD(); });
+    // Tabs Painel Direito (Geral vs Top 5) + delegacao de clique no ranking
+    $('tab-right-main').addEventListener('click', (e) => {
+      e.stopPropagation();
+      rightTab = 'main';
+      $('tab-right-main').classList.add('active');
+      $('tab-right-top').classList.remove('active');
+      $('hud-top-right').scrollTop = 0;
+      audio.playClick();
+      refreshHUD();
+    });
+    $('tab-right-top').addEventListener('click', (e) => {
+      e.stopPropagation();
+      rightTab = 'top';
+      lastRankingHtml = '';
+      $('tab-right-top').classList.add('active');
+      $('tab-right-main').classList.remove('active');
+      $('hud-top-right').scrollTop = 0;
+      audio.playClick();
+      logEvent('INFO', 'Aba Top 5 aberta no painel direito');
+      refreshHUD();
+    });
+    $('hud-right-ranking').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-rank-cid]');
+      if (!row) return;
+      const activeSim = getActiveSim();
+      if (!activeSim) return;
+      const cid = Number(row.dataset.rankCid);
+      const c = activeSim.citizens[cid];
+      if (!c) return;
+      openInspector(cid);
+      if (renderer3d) renderer3d.lockOnCitizen(c, 26);
+      const hero = activeSim.vips && activeSim.vips.hero;
+      if (hero && cid !== hero.id) {
+        $('btn-lock-hero').classList.remove('active');
+        $('btn-lock-hero').textContent = `🔓 ${hero.name.slice(0, 10)}`;
+      }
+      audio.playClick();
+    });
+
+    // Modal da Empresa (Ver Empresa + Funcionarios + Acoes)
+    $('btn-view-company').addEventListener('click', () => {
+      if (selectedCitizenId !== null) openCompanyModal(selectedCitizenId);
+    });
+    $('btn-close-company').addEventListener('click', () => {
+      $('company-modal').classList.add('hidden');
+      companyModalCitizenId = null;
+    });
+    $('company-modal').addEventListener('click', (e) => {
+      if (e.target === $('company-modal')) {
+        $('company-modal').classList.add('hidden');
+        companyModalCitizenId = null;
+      }
+    });
+    $('comp-emp-list').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-emp-id]');
+      if (!row) return;
+      const s = getActiveSim();
+      const eid = Number(row.dataset.empId);
+      if (!s || !s.citizens[eid]) return;
+      $('company-modal').classList.add('hidden');
+      companyModalCitizenId = null;
+      openInspector(eid);
+      if (renderer3d) renderer3d.lockOnCitizen(s.citizens[eid], 24);
+      audio.playClick();
+    });
+    document.querySelectorAll('[data-comp-act]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const s = getActiveSim();
+        if (!s || companyModalCitizenId === null) return;
+        const res = s.executeCompanyAction(companyModalCitizenId, btn.dataset.compAct);
+        const fb = $('comp-feedback');
+        fb.textContent = res.msg;
+        fb.classList.remove('hidden');
+        if (res.ok) audio.playCoin(); else audio.playAlert();
+        renderCompanyModal(s, companyModalCitizenId);
+        refreshHUD();
+        refreshChronicle();
+      });
+    });
 
     // Minimapa clique & Heatmap
     $('minimap-canvas').addEventListener('click', e => {

@@ -55,8 +55,8 @@
       <div class="card-header">
         <div><span class="mini-dot"></span><span id="hud-right-title">PAINEL</span></div>
         <div class="right-tabs">
-          <button id="tab-right-main" class="r-tab active">Geral</button>
-          <button id="tab-right-top" class="r-tab" title="Top 5 Mais Ricos e Endividados">🏆 Top 5</button>
+          <button type="button" id="tab-right-main" class="r-tab active">Geral</button>
+          <button type="button" id="tab-right-top" class="r-tab" title="Top 5 Mais Ricos e Endividados">🏆 Top 5</button>
         </div>
       </div>
       <div id="hud-right-rows" class="right-rows"></div>
@@ -128,6 +128,7 @@
           <div id="insp-activity" class="insp-activity">🚶 Indo trabalhar</div>
         </div>
       </div>
+      <button type="button" id="btn-view-company" class="company-launch-btn hidden">🏢 Ver Empresa</button>
       <div id="insp-stats" class="insp-stats"></div>
       <div id="insp-goal-box" class="insp-goal-box">
         <div class="insp-goal-head">
@@ -566,6 +567,52 @@
 
       <div class="creator-footer">
         <button id="btn-launch-custom" class="sc-play-btn gold-cta big-launch">🚀 Iniciar Minha Narrativa na Cidade 3D ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Company Details Modal (Para Cidadãos com Empresa) -->
+  <div id="company-modal" class="modal-backdrop hidden">
+    <div class="modal-box company-box">
+      <div class="company-header">
+        <div>
+          <div id="comp-sector-badge" class="launcher-badge">🏢 EMPRESA · ESTÚDIO DE JOGOS (IA)</div>
+          <h2 id="comp-name">El Hero</h2>
+          <div id="comp-owner-meta" class="comp-owner-meta">Fundador: El Gato JR · Desde 2026</div>
+        </div>
+        <div class="comp-head-right">
+          <span id="comp-status-pill" class="comp-status-pill good">✅ Saudável</span>
+          <button type="button" id="btn-close-company" class="icon-mini big-close">✕</button>
+        </div>
+      </div>
+
+      <div class="comp-health-wrap">
+        <div class="comp-health-top">
+          <span>📊 Saúde Financeira & Risco de Falência</span>
+          <b id="comp-health-label">88/100 · Risco Baixo</b>
+        </div>
+        <div class="comp-health-bar"><div id="comp-health-fill" class="comp-health-fill" style="width:88%"></div></div>
+      </div>
+
+      <div id="comp-kpis" class="comp-kpis"></div>
+
+      <div class="comp-body-grid">
+        <div class="comp-panel">
+          <div class="cp-title">👥 Funcionários da Empresa (<span id="comp-emp-count">0</span>)</div>
+          <div id="comp-emp-list" class="comp-list"></div>
+        </div>
+        <div class="comp-panel">
+          <div class="cp-title">📜 Histórico & Eventos da Empresa</div>
+          <div id="comp-history-list" class="comp-list"></div>
+        </div>
+      </div>
+
+      <div id="comp-feedback" class="comp-feedback hidden"></div>
+
+      <div class="comp-actions">
+        <button type="button" class="ctrl-btn accent" data-comp-act="inject">💵 Injetar Capital (até R$ 20 mil)</button>
+        <button type="button" class="ctrl-btn" data-comp-act="hire">👥 Contratar Funcionário</button>
+        <button type="button" class="ctrl-btn gold-btn" data-comp-act="buy_office">🏢 Comprar Sede / Imóvel (R$ 80 mil)</button>
       </div>
     </div>
   </div>

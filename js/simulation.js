@@ -1240,12 +1240,21 @@
           name: defaultName,
           kind: isSaaS ? 'saas' : 'game',
           alignment,
+          foundedYear: this.year,
           level: 1,
           users: Math.round(14 + c.traits.charisma * 0.4),
           monthlyRev: 1200,
+          monthlyExpenses: 650,
+          monthlyProfit: 550,
+          cashReserve: Math.max(1500, Math.round(c.money * 0.4)),
+          companyProperties: 0,
           hype: 35,
           totalRev: 0,
-          jobsCreated: 0
+          jobsCreated: 0,
+          employeeIds: [],
+          lossStreak: 0,
+          bankrupt: false,
+          history: [`${this.getFullDateStr()}: Empresa fundada com IA (${alignment === 'evil' ? 'IA Sombria' : 'Inovação Positiva'})`]
         };
         c.employed = true;
         c.job = alignment === 'evil' ? `CEO ${defaultName} (IA Sombria)` : `Fundador ${defaultName} (IA)`;
@@ -1279,23 +1288,81 @@
 
       const st = c.aiStartup;
       st.alignment = alignment;
+      if (!st.employeeIds) st.employeeIds = [];
+      if (!st.history) st.history = [];
+      if (st.cashReserve === undefined) st.cashReserve = 5000;
+      if (st.companyProperties === undefined) st.companyProperties = 0;
+
+      if (st.bankrupt) {
+        st.monthlyRev = 0;
+        st.monthlyExpenses = 0;
+        st.monthlyProfit = 0;
+        return;
+      }
+
       const aiBoost = this.state.aiWorldOn ? 1.35 : 1.0;
-      const userGrowth = Math.round((8 + (c.traits.charisma / 12) + st.level * 5 + (st.hype || 20) * 0.15) * focusMult * aiBoost * (0.75 + this.rng() * 0.6));
-      st.users = Math.min(980, st.users + userGrowth);
+      const crisisDrag = (this.activeEvents.crise > 0 ? 0.52 : 1.0) * (this.activeEvents.pandemia > 0 ? 0.72 : 1.0);
+      const empBoost = 1 + Math.min(0.8, st.employeeIds.length * 0.08);
+      const userDelta = Math.round((8 + (c.traits.charisma / 12) + st.level * 5 + (st.hype || 20) * 0.15) * focusMult * aiBoost * empBoost * crisisDrag * (0.75 + this.rng() * 0.6));
+      if (this.activeEvents.crise > 0 && this.rng() < 0.35) {
+        st.users = Math.max(10, st.users - Math.round(userDelta * 0.5));
+      } else {
+        st.users = Math.min(980, st.users + userDelta);
+      }
       this.state.aiAdoption = Math.min(100, Math.round(this.state.aiAdoption + (this.state.aiWorldOn ? 1.8 : 0.7)));
 
-      // Receita mensal da startup IA (Sombria lucra mais no curto prazo, mas arrisca multas e revolta)
+      // Receita, despesas (folha + servidores IA + sedes) e lucro mensal real
       const revPerUser = st.alignment === 'evil' ? 46 : 32;
-      st.monthlyRev = Math.round(st.users * revPerUser * (this.economyIndex / 100) * (0.85 + st.level * 0.25));
+      const propIncome = (st.companyProperties || 0) * 3200;
+      st.monthlyRev = Math.round(st.users * revPerUser * (this.economyIndex / 100) * crisisDrag * (0.85 + st.level * 0.25) + propIncome);
+
+      const payroll = st.employeeIds.reduce((sum, eid) => {
+        const emp = this.citizens[eid];
+        return sum + (emp && emp.alive ? (emp.salary || 3500) : 0);
+      }, 0);
+      const infraCost = Math.round(450 + st.users * 6.5 + st.level * 1200 + (st.companyProperties || 0) * 600);
+      st.monthlyExpenses = payroll + infraCost;
+      st.monthlyProfit = st.monthlyRev - st.monthlyExpenses;
+      st.cashReserve = Math.round(st.cashReserve + st.monthlyProfit * 0.45);
       st.totalRev += st.monthlyRev;
-      c.money += st.monthlyRev;
-      c.salary = Math.max(c.salary, Math.round(st.monthlyRev * 0.35));
+
+      if (st.monthlyProfit >= 0) {
+        st.lossStreak = 0;
+        c.money += Math.round(st.monthlyProfit * 0.55);
+        c.salary = Math.max(c.salary, Math.round(st.monthlyRev * 0.32));
+      } else {
+        st.lossStreak = (st.lossStreak || 0) + 1;
+        if (st.cashReserve < 0) {
+          const cover = Math.min(c.money, Math.abs(st.cashReserve));
+          c.money -= cover;
+          st.cashReserve += cover;
+        }
+        if (st.lossStreak === 2) {
+          st.history.unshift(`${this.getFullDateStr()}: ⚠️ Empresa em prejuízo (${formatBRL(st.monthlyProfit)}/mês)`);
+        }
+        if (st.cashReserve <= 0 && st.lossStreak >= 4) {
+          st.bankrupt = true;
+          st.history.unshift(`${this.getFullDateStr()}: 💀 Empresa entrou em falência após prejuízos seguidos`);
+          this.addCitizenHistory(c, `💀 ${st.name} faliu!`);
+          if (c.isVip) {
+            this.logEvent(`💀 FALÊNCIA! A empresa ${st.name} de ${c.fullName} fechou as portas por falta de caixa!`, 'bad', c.id, {
+              caption: `💀 ${st.name.toUpperCase()} FALIU!`,
+              captionSub: 'Despesas superaram a receita e o caixa zerou',
+              captionColor: 'red',
+              sfx: 'alert'
+            });
+          }
+          return;
+        }
+      }
 
       // Evolucao de nivel da empresa (1 -> 5)
       const nextThresholds = [0, 60, 140, 260, 420];
       if (st.level < 5 && st.users >= nextThresholds[st.level]) {
         st.level++;
         const tierNames = ['', 'Protótipo IA', 'Beta Viral', 'Startup de Sucesso', 'Estúdio Líder', 'Unicórnio IA'];
+        st.history.unshift(`${this.getFullDateStr()}: 🚀 Subiu para ${tierNames[st.level]} (${st.users} usuários)`);
+        if (st.history.length > 14) st.history.pop();
         this.addCitizenHistory(c, `${st.name} atingiu nível ${st.level}: ${tierNames[st.level]} (${st.users} usuários)`);
         if (c.isVip) {
           this.logEvent(`🚀 ${st.name} (de ${c.name}) virou ${tierNames[st.level]} com ${st.users} usuários e ${formatBRL(st.monthlyRev)}/mês!`, st.alignment === 'evil' ? 'pink' : 'gold', c.id);
@@ -1311,11 +1378,14 @@
         for (let k = 0; k < Math.min(25, alive.length); k++) {
           const p = alive[Math.floor(this.rng() * alive.length)];
           p.happiness = Math.min(100, p.happiness + 2);
-          if (!p.employed && p.age >= 18 && p.age < 60 && this.rng() < 0.08) {
+          if (!p.employed && p.age >= 18 && p.age < 60 && st.employeeIds.length < 16 && st.monthlyProfit > 4500 && this.rng() < 0.09) {
             p.employed = true;
             p.job = st.kind === 'saas' ? 'Dev IA (SaaS)' : 'Dev de Jogos IA';
             p.salary = Math.max(p.salary, 4200);
             st.jobsCreated++;
+            if (!st.employeeIds.includes(p.id)) st.employeeIds.push(p.id);
+            st.history.unshift(`${this.getFullDateStr()}: 👥 Contratou ${p.fullName} (${p.job})`);
+            if (st.history.length > 14) st.history.pop();
             this.addCitizenHistory(p, `Contratado por ${st.name} (${c.name})`);
           }
         }
@@ -1338,8 +1408,11 @@
           }
         }
         if (this.state.aiTrust < 30 && this.rng() < 0.22) {
-          const fine = Math.round(Math.min(c.money * 0.25, 45000));
-          c.money = Math.max(0, c.money - fine);
+          const fine = Math.round(Math.min(Math.max(st.cashReserve, c.money) * 0.25, 45000));
+          st.cashReserve = Math.max(0, st.cashReserve - fine);
+          c.money = Math.max(0, c.money - Math.round(fine * 0.4));
+          st.history.unshift(`${this.getFullDateStr()}: ⚖️ Multa de ${formatBRL(fine)} por danos sociais`);
+          if (st.history.length > 14) st.history.pop();
           this.activeEvents.protesto = Math.max(this.activeEvents.protesto, 2);
           this.addCitizenHistory(c, `⚖️ Multado em ${formatBRL(fine)} por danos sociais da IA`);
           if (c.isVip) {
@@ -1355,6 +1428,181 @@
           this.newspaperHeadline = `☠️ POLÊMICA IA: ${st.name} lucra alto mas gera demissões e revolta (Confiança ${Math.round(this.state.aiTrust)}%)`;
         }
       }
+    }
+
+    getCitizenCompanyInfo(citizenId) {
+      const c = this.citizens[citizenId];
+      if (!c) return null;
+
+      // 1. Empresa de IA (Jogos / SaaS / IA Sombria)
+      if (c.aiStartup) {
+        const st = c.aiStartup;
+        const tierNames = ['', 'Protótipo IA', 'Beta Viral', 'Startup de Sucesso', 'Estúdio Líder', 'Unicórnio IA'];
+        const employees = (st.employeeIds || []).map(id => this.citizens[id]).filter(e => e && e.alive);
+        const totalProps = (st.companyProperties || 0) + (c.propertiesOwned || 0);
+        const rev = st.monthlyRev || 0;
+        const exp = st.monthlyExpenses || 0;
+        const profit = st.monthlyProfit ?? (rev - exp);
+        const cash = Math.round(st.cashReserve ?? 0);
+        const rep = Math.round(this.state && this.state.aiTrust !== undefined ? this.state.aiTrust : 68);
+        const valuation = st.bankrupt ? 0 : Math.max(15000, Math.round(rev * 18 + totalProps * 95000 + Math.max(0, cash)));
+
+        let statusText = '✅ Saudável', statusCls = 'good', healthScore = 78;
+        if (st.bankrupt) { statusText = '💀 Falida'; statusCls = 'bad'; healthScore = 0; }
+        else if (cash <= 0 && (st.lossStreak || 0) >= 2) { statusText = '🆘 Risco de Falência'; statusCls = 'bad'; healthScore = 18; }
+        else if (profit < 0 || (st.alignment === 'evil' && rep < 30)) { statusText = '⚠️ Em Alerta'; statusCls = 'warn'; healthScore = 44; }
+        else if (st.level >= 5 && profit > 15000) { statusText = '🦄 Unicórnio em Expansão'; statusCls = 'gold'; healthScore = 98; }
+        else if (profit > 5000) { statusText = '🚀 Em Crescimento'; statusCls = 'good'; healthScore = 88; }
+
+        return {
+          isAI: true,
+          ownerId: c.id,
+          ownerName: c.fullName,
+          name: st.name,
+          sector: st.alignment === 'evil' ? 'Tecnologia / IA Sombria' : (st.kind === 'saas' ? 'Startup SaaS (IA)' : 'Estúdio de Jogos (IA)'),
+          alignment: st.alignment,
+          foundedYear: st.foundedYear || this.startYear,
+          tierName: tierNames[st.level] || 'Startup IA',
+          level: st.level,
+          users: st.users || 0,
+          userSharePct: Math.min(100, Math.round(((st.users || 0) / Math.max(1, this.aliveCount)) * 100)),
+          monthlyRev: rev,
+          monthlyExpenses: exp,
+          monthlyProfit: profit,
+          cashReserve: cash,
+          valuation,
+          companyProperties: st.companyProperties || 0,
+          ownerProperties: c.propertiesOwned || 0,
+          totalProperties: totalProps,
+          employees,
+          reputation: rep,
+          healthScore,
+          statusText,
+          statusCls,
+          bankrupt: !!st.bankrupt,
+          history: st.history || []
+        };
+      }
+
+      // 2. Empresa tradicional (Empresarios, Donos de Padaria/Comercio, ou donos de imoveis/negocios)
+      const isBizOwner = c.propertiesOwned > 0 || /(empres|dono|comerc|diretor|padaria|fundador)/i.test(c.job || '');
+      if (!isBizOwner) return null;
+
+      if (!c.traditionalCompany) {
+        c.traditionalCompany = {
+          name: /padaria/i.test(c.job) ? `Padaria de ${c.name}` : (/comerc/i.test(c.job) ? `Comércio ${c.name}` : `Grupo ${c.fullName.split(' ')[1] || c.name}`),
+          foundedYear: this.startYear,
+          cashReserve: Math.round(Math.max(2000, c.money * 0.35)),
+          companyProperties: 0,
+          employeeIds: [],
+          bankrupt: false,
+          history: [`${this.getFullDateStr()}: Negócio registrado na cidade`]
+        };
+      }
+      const tc = c.traditionalCompany;
+      const employees = (tc.employeeIds || []).map(id => this.citizens[id]).filter(e => e && e.alive);
+      const totalProps = (tc.companyProperties || 0) + (c.propertiesOwned || 0);
+      const factor = this.economyIndex / 100;
+      const rev = tc.bankrupt ? 0 : Math.round((c.salary * 1.45 + totalProps * 2800 + employees.length * 4600) * factor);
+      const exp = tc.bankrupt ? 0 : Math.round(c.salary * 0.6 + totalProps * 650 + employees.reduce((s, e) => s + (e.salary || 2600), 0));
+      const profit = rev - exp;
+      const users = Math.min(980, Math.round(18 + totalProps * 26 + employees.length * 14 + c.traits.charisma * 0.5));
+      const cash = Math.round(tc.cashReserve);
+      const valuation = Math.max(10000, Math.round(rev * 12 + totalProps * 95000 + Math.max(0, cash)));
+      const rep = Math.max(20, Math.min(100, Math.round(50 + c.traits.empathy * 0.4 + (this.economyIndex - 95) * 0.5)));
+
+      let statusText = '✅ Saudável', statusCls = 'good', healthScore = 76;
+      if (tc.bankrupt) { statusText = '💀 Falida'; statusCls = 'bad'; healthScore = 0; }
+      else if (c.debt > rev * 6 || (profit < 0 && cash <= 0)) { statusText = '🆘 Risco de Falência'; statusCls = 'bad'; healthScore = 22; }
+      else if (profit < 0 || this.economyIndex < 80) { statusText = '⚠️ Em Alerta'; statusCls = 'warn'; healthScore = 48; }
+      else if (totalProps >= 3 && profit > 4000) { statusText = '🚀 Em Expansão'; statusCls = 'gold'; healthScore = 90; }
+
+      return {
+        isAI: false,
+        ownerId: c.id,
+        ownerName: c.fullName,
+        name: tc.name,
+        sector: c.job || 'Negócio Local',
+        alignment: 'neutral',
+        foundedYear: tc.foundedYear || this.startYear,
+        tierName: totalProps >= 3 ? 'Rede Local' : 'Empresa Local',
+        level: Math.min(5, 1 + totalProps),
+        users,
+        userSharePct: Math.min(100, Math.round((users / Math.max(1, this.aliveCount)) * 100)),
+        monthlyRev: rev,
+        monthlyExpenses: exp,
+        monthlyProfit: profit,
+        cashReserve: cash,
+        valuation,
+        companyProperties: tc.companyProperties || 0,
+        ownerProperties: c.propertiesOwned || 0,
+        totalProperties: totalProps,
+        employees,
+        reputation: rep,
+        healthScore,
+        statusText,
+        statusCls,
+        bankrupt: !!tc.bankrupt,
+        history: tc.history || []
+      };
+    }
+
+    executeCompanyAction(citizenId, action) {
+      const c = this.citizens[citizenId];
+      if (!c) return { ok: false, msg: 'Cidadão não encontrado' };
+      const info = this.getCitizenCompanyInfo(citizenId);
+      if (!info) return { ok: false, msg: 'Este cidadão não possui empresa' };
+      const store = c.aiStartup || c.traditionalCompany;
+      if (!store.employeeIds) store.employeeIds = [];
+      if (!store.history) store.history = [];
+
+      if (action === 'inject') {
+        const amt = Math.min(20000, Math.round(c.money * 0.5));
+        if (amt < 500) return { ok: false, msg: 'Saldo pessoal insuficiente para injetar capital.' };
+        c.money -= amt;
+        store.cashReserve = (store.cashReserve || 0) + amt;
+        if (store.bankrupt && store.cashReserve >= 5000) {
+          store.bankrupt = false;
+          store.lossStreak = 0;
+          store.history.unshift(`${this.getFullDateStr()}: ♻️ Reaberta com aporte de ${formatBRL(amt)}`);
+        } else {
+          store.history.unshift(`${this.getFullDateStr()}: 💵 Aporte de ${formatBRL(amt)} no caixa`);
+        }
+        this.spawnFloatText(c.x, c.z, `+${formatBRL(amt)} CAIXA`, '#4ade80');
+        return { ok: true, msg: `Injetado ${formatBRL(amt)} no caixa de ${info.name}!` };
+      }
+
+      if (action === 'hire') {
+        const candidate = this.citizens.find(p => p.alive && p.id !== c.id && p.age >= 18 && p.age < 62 && !p.employed && p.socialClass !== 'rich' && !store.employeeIds.includes(p.id))
+          || this.citizens.find(p => p.alive && p.id !== c.id && p.age >= 18 && p.age < 62 && !p.employed && !store.employeeIds.includes(p.id))
+          || this.citizens.find(p => p.alive && p.id !== c.id && p.age >= 18 && p.age < 62 && !p.isVip && p.socialClass !== 'rich' && !store.employeeIds.includes(p.id));
+        if (!candidate) return { ok: false, msg: 'Nenhum candidato disponível na cidade.' };
+        candidate.employed = true;
+        candidate.job = info.isAI ? (info.sector.includes('SaaS') ? 'Dev IA (SaaS)' : 'Dev de Jogos IA') : `Funcionário ${info.name}`;
+        candidate.salary = info.isAI ? Math.min(8500, Math.max(2400, Math.round(info.monthlyRev * 0.12))) : 2400;
+        candidate.workX = c.workX; candidate.workZ = c.workZ; candidate.workPlaceName = info.name;
+        store.employeeIds.push(candidate.id);
+        if (store.jobsCreated !== undefined) store.jobsCreated++;
+        store.history.unshift(`${this.getFullDateStr()}: 👥 Contratou ${candidate.fullName}`);
+        this.addCitizenHistory(candidate, `Contratado por ${info.name} (${c.name})`);
+        this.logEvent(`👥 ${info.name} (de ${c.name}) contratou ${candidate.fullName}!`, 'good', c.id);
+        return { ok: true, msg: `${candidate.fullName} foi contratado(a) para ${info.name}!` };
+      }
+
+      if (action === 'buy_office') {
+        const cost = 80000;
+        const avail = (store.cashReserve || 0) + c.money;
+        if (avail < cost) return { ok: false, msg: `Precisa de ${formatBRL(cost)} (caixa + saldo) para comprar nova sede.` };
+        const fromCash = Math.min(store.cashReserve || 0, cost);
+        store.cashReserve = (store.cashReserve || 0) - fromCash;
+        c.money = Math.max(0, c.money - (cost - fromCash));
+        store.companyProperties = (store.companyProperties || 0) + 1;
+        store.history.unshift(`${this.getFullDateStr()}: 🏢 Comprou nova sede/imóvel (#${store.companyProperties})`);
+        this.addCitizenHistory(c, `Empresa ${info.name} adquiriu sede/imóvel #${store.companyProperties}`);
+        this.spawnFloatText(c.x, c.z, '🏢 NOVA SEDE!', '#f6c453');
+        return { ok: true, msg: `${info.name} comprou uma nova sede/imóvel!` };
+      }
+      return { ok: false, msg: 'Ação desconhecida' };
     }
 
     updateVisualMovement(dt, simSpeed) {
